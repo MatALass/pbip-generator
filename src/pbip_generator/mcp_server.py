@@ -46,6 +46,8 @@ Build Power BI reports (PBIP projects) from a folder of CSV/Excel files.
    - pick a theme for the audience (theme.preset light or dark, optional accent color);
      theme.data_colors sets every series color in order, theme.file applies a Power BI theme JSON
      (relative to the data folder, inside the allowed folders);
+   - split a chart by a column with 'legend' (one measure); give a value the same color everywhere
+     with 'category_colors' {'Table[Column]': {value: '#RRGGBB'}}, set once for the report;
    - color the measure a reader must notice with 'highlights' (thresholds -> good/neutral/bad...),
      turn 'totals' off on tables whose columns are ratios, and use 'single_select' for a slicer
      the page needs exactly one value of (one team, one client);

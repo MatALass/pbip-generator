@@ -351,6 +351,26 @@ per value of a column, placed by two measures.
         values: ['[ACS moyen]', '[Rating moyen]', '[Rounds joués]']   # X, Y, optional size
 ```
 
+A `legend` splits a column, bar or line chart into one series per value of a column (one measure in
+`values`). Power BI colors series in the order they appear in each visual, so the same value would
+change color from one chart to another: `category_colors`, set once for the report, pins a color to
+each value of a column, in every chart that has it as legend and in donut slices. `legend_colors`
+overrides it for one visual.
+
+```yaml
+category_colors:
+  Clients[Segment]: {Particulier: '#56B4E9', Entreprise: '#D55E00'}
+pages:
+  - ...
+    visuals:
+      - type: clusteredBarChart
+        title: Chiffre d'affaires par région et par segment
+        category: Clients[Région]
+        legend: Clients[Segment]                             # up to 12 values
+        values: ['[Total Montant]']
+        legend_colors: {Entreprise: '#8A8F98'}               # optional, this visual only
+```
+
 A visual filter on a measure hides the rows (or bars) that fail a test, like the *Filters on this
 visual* pane in Desktop. Typical use: leave out the rows built on too few data points.
 

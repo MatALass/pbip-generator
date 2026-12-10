@@ -46,7 +46,16 @@ def _ref(project: Project, text: str) -> FieldRef:
     return ref
 
 
-def _visual(project: Project, spec: VisualSpec, rect: Rect, colors: dict[int, FieldRef]) -> Visual:
+CategoryColors = dict[tuple[str, str], dict[str, str]]  # (table, column) -> {value: '#RRGGBB'}
+
+
+def _visual(
+    project: Project,
+    spec: VisualSpec,
+    rect: Rect,
+    colors: dict[int, FieldRef],
+    category_colors: CategoryColors | None = None,
+) -> Visual:
     x, y, w, h = rect
     if spec.type == "textbox":
         return Visual("textbox", {}, x, y, w, h, text=spec.text, text_size=spec.text_size)
@@ -55,6 +64,8 @@ def _visual(project: Project, spec: VisualSpec, rect: Rect, colors: dict[int, Fi
     if spec.type in CHART_TYPES:
         category = _ref(project, spec.category or "")
         roles = {"Category": [category], "Y": values}
+        if spec.legend:
+            roles["Series"] = [_ref(project, spec.legend)]
         sort_by = values[0]
         if project.table(category.table).role == TableRole.DATE:
             # A time axis reads left to right, whatever the measure does.
@@ -79,6 +90,15 @@ def _visual(project: Project, spec: VisualSpec, rect: Rect, colors: dict[int, Fi
     highlights = [
         Highlight(_ref(project, hl.field), colors[id(hl)], hl.apply) for hl in spec.highlights if id(hl) in colors
     ]
+    # Fixed colors per value: the legend's, or the slices of a donut. The report-wide table first,
+    # then the visual's own colors on top.
+    colors_field = roles["Series"][0] if "Series" in roles else None
+    if colors_field is None and spec.type == "donutChart":
+        colors_field = roles["Category"][0]
+    fixed: dict[str, str] = {}
+    if colors_field is not None:
+        fixed = {**(category_colors or {}).get((colors_field.table, colors_field.name), {})}
+        fixed.update(spec.legend_colors)
     return Visual(
         spec.type,
         roles,
@@ -92,10 +112,17 @@ def _visual(project: Project, spec: VisualSpec, rect: Rect, colors: dict[int, Fi
         highlights=highlights,
         totals=spec.totals,
         filters=[MeasureFilter(_ref(project, f.field), f.operator, f.value) for f in spec.filters],
+        colors_field=colors_field if fixed else None,
+        colors={value: color.upper() for value, color in fixed.items()},
     )
 
 
-def compile_page(project: Project, spec: PageSpec, colors: dict[int, FieldRef] | None = None) -> Page:
+def compile_page(
+    project: Project,
+    spec: PageSpec,
+    colors: dict[int, FieldRef] | None = None,
+    category_colors: CategoryColors | None = None,
+) -> Page:
     page = Page(spec.name)
     slicers = [_ref(project, s) for s in spec.slicers]
     slicers_w = len(slicers) * (SLICER_W + GAP)
@@ -115,5 +142,5 @@ def compile_page(project: Project, spec: PageSpec, colors: dict[int, FieldRef] |
             page.visuals.append(Visual("card", {"Values": [ref]}, x, y, w, h, title=ref.name))
         top += KPI_H + GAP
     for visual, rect in zip(spec.visuals, body_slots(spec.template, top), strict=True):
-        page.visuals.append(_visual(project, visual, rect, colors or {}))
+        page.visuals.append(_visual(project, visual, rect, colors or {}, category_colors))
     return page

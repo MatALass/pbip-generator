@@ -11,7 +11,7 @@ from difflib import get_close_matches
 
 from .inference import quote_dax_table
 from .layout import CHART_MAX_CATEGORIES
-from .model import FieldRef, Project
+from .model import DataType, FieldRef, Project
 from .spec import CHART_TYPES, TEMPLATE_SLOTS, ReportSpec, VisualSpec
 
 _REF = re.compile(r"^\s*(?:'?(?P<table>[^'\[\]]+?)'?)?\s*\[(?P<name>[^\[\]]+)\]\s*$")
@@ -186,6 +186,65 @@ def _check_filters(project: Project, where: str, v: VisualSpec) -> list[str]:
     return issues
 
 
+# Charts that split a measure into one series per value of a legend column.
+LEGEND_TYPES = ("clusteredColumnChart", "clusteredBarChart", "lineChart")
+# Most series a legend keeps readable.
+LEGEND_MAX = 12
+
+
+def _check_color_values(project: Project, where: str, ref: FieldRef, colors: dict[str, str]) -> list[str]:
+    """Colors given per value of a text column: the column must hold those values."""
+    column = project.table(ref.table).column(ref.name)
+    if column.data_type != DataType.STRING:
+        kind = column.data_type.value
+        return [f"{where}: colors per value apply to a text column, '{ref.table}[{ref.name}]' is {kind}"]
+    if not column.values or project.table(ref.table).sampled:
+        return []  # values unknown (too many, or a sampled table): Power BI ignores a missing value
+    issues = []
+    for value in colors:
+        if value not in column.values:
+            hint = _hint(value, list(column.values), "values")
+            issues.append(f"{where}: '{value}' is not a value of '{ref.table}[{ref.name}]', {hint}")
+    return issues
+
+
+def _check_legend(project: Project, where: str, v: VisualSpec) -> list[str]:
+    issues: list[str] = []
+    if v.legend:
+        if v.type not in LEGEND_TYPES:
+            return [f"{where}: 'legend' applies to a {', '.join(LEGEND_TYPES)}, not a {v.type}"]
+        if len(v.values) != 1:
+            issues.append(f"{where}: a chart with a legend shows a single measure in 'values', got {len(v.values)}")
+        ref, errors = _field(project, f"{where}.legend", v.legend, "column")
+        issues += errors
+        if ref is not None and not errors:
+            count = project.table(ref.table).column(ref.name).distinct_count
+            if count > LEGEND_MAX:
+                issues.append(
+                    f"{where}: '{v.legend}' has {count} values, a legend stays readable up to {LEGEND_MAX} series"
+                )
+            if v.legend_colors:
+                issues += _check_color_values(project, f"{where}.legend_colors", ref, v.legend_colors)
+    elif v.legend_colors:
+        if v.type == "donutChart" and v.category:
+            ref, errors = resolve(project, v.category)
+            if ref is not None and not ref.is_measure:
+                issues += _check_color_values(project, f"{where}.legend_colors", ref, v.legend_colors)
+        else:
+            issues.append(f"{where}: 'legend_colors' needs a 'legend' (or a donutChart's category)")
+    return issues
+
+
+def _check_category_colors(spec: ReportSpec, project: Project) -> list[str]:
+    issues: list[str] = []
+    for text, colors in spec.category_colors.items():
+        ref, errors = _field(project, f"category_colors['{text}']", text, "column")
+        issues += errors
+        if ref is not None and not errors:
+            issues += _check_color_values(project, f"category_colors['{text}']", ref, colors)
+    return issues
+
+
 def _check_visual(project: Project, where: str, v: VisualSpec) -> list[str]:
     issues: list[str] = []
     if v.type == "textbox":
@@ -237,6 +296,7 @@ def _check_visual(project: Project, where: str, v: VisualSpec) -> list[str]:
         issues += _field(project, f"{where}.values[{i}]", text, kind)[1]
     issues += _check_highlights(project, where, v)
     issues += _check_filters(project, where, v)
+    issues += _check_legend(project, where, v)
     if v.sort_by is not None and v.sort_by not in fields:
         issues.append(f"{where}: sort_by '{v.sort_by}' must be one of the visual's fields")
     return issues
@@ -245,6 +305,7 @@ def _check_visual(project: Project, where: str, v: VisualSpec) -> list[str]:
 def validate_spec(spec: ReportSpec, project: Project) -> list[str]:
     """Every issue of the spec once applied to ``project``; empty when the report can be built."""
     issues = _check_measures(spec, project)
+    issues += _check_category_colors(spec, project)
     names = [p.name for p in spec.pages]
     for name in sorted({n for n in names if names.count(n) > 1}):
         issues.append(f"several pages are named '{name}'")

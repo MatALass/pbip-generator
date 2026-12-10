@@ -45,6 +45,7 @@ class Column:
     distinct_count: int = 0
     is_unique: bool = False
     years: tuple[int, int] | None = None  # first and last year of a dateTime column
+    values: tuple[str, ...] = ()  # distinct values of a short text column (to check colors and defaults)
 
     def __post_init__(self) -> None:
         if self.source_column is None:
@@ -150,6 +151,9 @@ class Visual:
     totals: bool = True  # total row of a table
     single_select: bool = False  # slicer that takes exactly one value
     filters: list[MeasureFilter] = field(default_factory=list)  # visual-level filters on measures
+    # Fixed color per value of the legend (or of a donut's category): {value: '#RRGGBB'}.
+    colors_field: FieldRef | None = None
+    colors: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

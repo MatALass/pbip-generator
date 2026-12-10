@@ -161,6 +161,16 @@ class VisualSpec(_Strict):
         default=[],
         description="Visual-level filters on measures, e.g. hide the rows of a table built on too few data points",
     )
+    legend: str | None = Field(
+        None,
+        description="Column splitting a clusteredColumnChart, clusteredBarChart or lineChart into one series "
+        "per value, 'Table[Column]'; takes a single measure in 'values'",
+    )
+    legend_colors: dict[str, HexColor] = Field(
+        default={},
+        description="Color per value of this visual's legend (or of a donutChart's category), "
+        "overriding category_colors: {value: '#RRGGBB'}",
+    )
 
 
 class PageSpec(_Strict):
@@ -191,6 +201,12 @@ class ReportSpec(_Strict):
     relationships: RelationshipChanges = RelationshipChanges()
     measures: list[MeasureSpec] = []
     theme: ThemeSpec = Field(default_factory=ThemeSpec, description="Report look: light or dark, main colors")
+    category_colors: dict[str, dict[str, HexColor]] = Field(
+        default={},
+        description="One color per value of a column, set once for the whole report: "
+        "{'Table[Column]': {value: '#RRGGBB'}}. Applied to every chart with that column as legend, and to "
+        "donutChart slices, so a value keeps its color whatever the order of the series",
+    )
     pages: list[PageSpec] = Field(min_length=1)
 
     # Folder of the spec file: relative paths of the spec (theme.file) are read from there.
@@ -283,7 +299,8 @@ def build_project_from_spec(
     if spec.theme.file:
         _apply_theme_file(project, spec)
     colors = _add_color_measures(project, spec)
-    project.pages = [compile_page(project, page, colors) for page in spec.pages]
+    category_colors = _category_colors(project, spec)
+    project.pages = [compile_page(project, page, colors, category_colors) for page in spec.pages]
     return project
 
 
@@ -308,6 +325,18 @@ def _apply_theme_file(project: Project, spec: ReportSpec) -> None:
     custom = {k: v for k, v in custom.items() if k != "name"}
     project.theme = merge_theme(project.theme, custom)
     project.palette = palette_from_theme(project.palette, project.theme)
+
+
+def _category_colors(project: Project, spec: ReportSpec) -> dict[tuple[str, str], dict[str, str]]:
+    """category_colors keyed by the resolved column, whatever way the spec wrote its name."""
+    from .validate import resolve
+
+    out: dict[tuple[str, str], dict[str, str]] = {}
+    for text, colors in spec.category_colors.items():
+        ref, _ = resolve(project, text)
+        assert ref is not None  # checked by validate_spec
+        out[(ref.table, ref.name)] = dict(colors)
+    return out
 
 
 def _dax_number(value: float) -> str:

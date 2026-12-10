@@ -174,6 +174,8 @@ def render_visual(project: Project, page_id: str, index: int, v: Visual) -> tupl
             {"properties": {"show": _literal(True), "labelStyle": _literal("Category, percent of total")}}
         ]
         objects["legend"] = [{"properties": {"show": _literal(False)}}]
+    if v.colors and v.colors_field is not None:
+        objects["dataPoint"] = [_value_color(v.colors_field, value, color) for value, color in v.colors.items()]
     for h in v.highlights:
         color = {"solid": {"color": {"expr": _field(h.color)}}}
         if v.visual_type == "card":
@@ -199,6 +201,32 @@ def render_visual(project: Project, page_id: str, index: int, v: Visual) -> tupl
             title["fontSize"] = _literal(TITLE_SIZE)
         visual["visualContainerObjects"] = {"title": [{"properties": title}]}
     return name, dumps(_container(name, index, v, visual))
+
+
+def _text_literal(value: str) -> dict[str, Any]:
+    escaped = value.replace("'", "''")
+    return {"Literal": {"Value": f"'{escaped}'"}}
+
+
+def _value_color(ref: FieldRef, value: str, color: str) -> dict[str, Any]:
+    """The color of one value of a legend (or of a donut's category): a ``scopeId`` selector, the
+    one Desktop writes when a single series color is changed. Only ComparisonKind 0 (equal) is honored."""
+    return {
+        "properties": {"fill": {"solid": {"color": _literal(color)}}},
+        "selector": {
+            "data": [
+                {
+                    "scopeId": {
+                        "Comparison": {
+                            "ComparisonKind": 0,
+                            "Left": _field(ref),
+                            "Right": _text_literal(value),
+                        }
+                    }
+                }
+            ]
+        },
+    }
 
 
 TITLE_COLOR, TITLE_SIZE = "#252423", 12

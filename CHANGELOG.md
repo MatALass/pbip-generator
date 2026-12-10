@@ -10,6 +10,11 @@ All notable changes to this project. The format follows
 - **Series palette and theme file in a spec** (`theme.data_colors`, `theme.file`): up to 12 series
   colors in order, and a Power BI theme JSON merged key by key on top of the built-in theme. Through
   the MCP server the theme file must lie inside `PBIP_ALLOWED_ROOTS`.
+- **Legend and colors per value** (spec `legend`, `category_colors`, `legend_colors`): a column, bar or
+  line chart split into one series per value of a column; `category_colors` pins a color to each value
+  of a column for the whole report (every chart with that legend, and donut slices), whatever the
+  order of the series; `legend_colors` overrides it for one visual. Written as `scopeId` data point
+  selectors, the ones Desktop writes. Values are checked against the data.
 - **Scatter chart** (spec `type: scatterChart`): `category` gives one point per value, `values` the X
   and Y measures and an optional size measure. Visual filters on measures apply, e.g. to leave out
   the points built on too few data.

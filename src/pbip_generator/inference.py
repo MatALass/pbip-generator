@@ -35,6 +35,8 @@ SUPPORTED_SUFFIXES = {".csv", ".txt", ".xlsx", ".xlsm"}
 # Rows read to infer types, keys and relationships. Bigger files are only counted: Power BI
 # loads them in full at refresh, inference does not need every row.
 SAMPLE_ROWS = 200_000
+# Text columns with at most this many values keep them, to check colors and slicer defaults.
+VALUES_KEPT = 500
 CHUNK_ROWS = 500_000
 _INT_RE = re.compile(r"^[+-]?\d+$")
 _BOOL_VALUES = {"true", "false", "vrai", "faux", "yes", "no", "oui", "non"}
@@ -312,6 +314,8 @@ def _build_columns(frame: pd.DataFrame, source: Source) -> list[Column]:
         if data_type == DataType.DATETIME:
             col.format_string = "dd/mm/yyyy" if date_only else "dd/mm/yyyy hh:nn"
             col.years = _year_span(non_empty, source)
+        if data_type == DataType.STRING and distinct <= VALUES_KEPT:
+            col.values = tuple(sorted(non_empty.astype(str).str.strip().unique()))
         columns.append(col)
     return columns
 
