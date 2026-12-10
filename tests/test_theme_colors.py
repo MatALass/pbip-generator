@@ -14,7 +14,7 @@ from pbip_generator.themes import merge_theme
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = yaml.safe_load((ROOT / "examples" / "ventes" / "report.yaml").read_text(encoding="utf-8"))
-CONFEDERATIONS = ["#56B4E9", "#F0E442", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#8A8F98"]
+PALETTE = ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", "#EDC948", "#B07AA1"]
 
 
 def _spec(theme: dict) -> dict:
@@ -30,9 +30,9 @@ def _report_json(files: dict[str, str]) -> dict:
 
 
 def test_data_colors_replace_the_series_palette(example_data):
-    spec = parse_spec(_spec({"preset": "dark", "accent": "#9aa5ff", "data_colors": CONFEDERATIONS}))
+    spec = parse_spec(_spec({"preset": "dark", "accent": "#9aa5ff", "data_colors": PALETTE}))
     project = build_project_from_spec(example_data, spec)
-    assert project.theme["dataColors"] == CONFEDERATIONS
+    assert project.theme["dataColors"] == PALETTE
     assert project.palette.accent == "#9AA5FF"  # the accent keeps its role for KPI values
     assert project.theme["visualStyles"]["card"]["*"]["labels"][0]["color"]["solid"]["color"] == "#9AA5FF"
 
@@ -104,7 +104,7 @@ def test_theme_file_name_follows_the_content(example_data):
     base = theme_name({"preset": "dark"})
     assert base == theme_name({"preset": "dark"})  # deterministic
     assert base.startswith("Ventes_dark-") and base.endswith(".json")
-    assert theme_name({"preset": "dark", "data_colors": CONFEDERATIONS}) != base
+    assert theme_name({"preset": "dark", "data_colors": PALETTE}) != base
 
 
 def test_report_json_and_theme_name_agree(example_data):

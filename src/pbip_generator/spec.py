@@ -125,7 +125,9 @@ class ThemeSpec(_Strict):
     data_colors: list[HexColor] = Field(
         default=[],
         max_length=12,
-        description="Series colors in order, replacing the preset's (e.g. one color per category of a legend)",
+        description="General series palette replacing the preset's. Power BI hands these colors out in the "
+        "order the series appear in each visual, so a value can get a different color from one visual to "
+        "another: use category_colors to pin a color to a value",
     )
     file: str | None = Field(
         None,

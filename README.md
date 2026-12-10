@@ -290,11 +290,13 @@ In a report spec, `theme` starts from a built-in theme and can change its colors
 theme:
   preset: dark                     # light | dark
   accent: '#9AA5FF'                # KPI values
-  data_colors: ['#56B4E9', '#F0E442', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#8A8F98']
+  data_colors: ['#4E79A7', '#F28E2B', '#E15759', '#76B7B2', '#59A14F', '#EDC948', '#B07AA1']
   file: themes/football.json       # optional, relative to the spec; merged on top of the built-in theme
 ```
 
-`data_colors` (1 to 12 colors) replaces the series colors, in order. `file` is applied key by key on
+`data_colors` (1 to 12 colors) is the general series palette. Power BI hands these colors out in the
+order the series appear in each visual, so the same value can get a different color in two visuals
+sorted differently: to pin a color to a value, use `category_colors` (see below). `file` is applied key by key on
 top of the built-in theme: objects are merged, other values (lists, colors) replaced, so everything
 the file does not mention keeps the built-in look. Its `foreground` and `background`, if any, are also
 used for the page titles. Through the MCP server, a relative `file` is read from the data folder and
