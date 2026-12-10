@@ -175,6 +175,39 @@ def _check_highlights(project: Project, where: str, v: VisualSpec) -> list[str]:
     return issues
 
 
+def _check_gradients(project: Project, where: str, v: VisualSpec) -> list[str]:
+    from .themes import PRESETS
+
+    if not v.gradients:
+        return []
+    if v.type not in ("tableEx", "pivotTable"):
+        return [f"{where}: gradients apply to a tableEx or a pivotTable, not a {v.type}"]
+    issues: list[str] = []
+    palette = PRESETS["light"]  # color names are the same in every preset
+    for i, g in enumerate(v.gradients):
+        at = f"{where}.gradients[{i}]"
+        if g.field not in v.values:
+            issues.append(f"{at}: '{g.field}' must be one of the visual's values")
+            continue
+        ref, error = resolve(project, g.field)
+        if ref is None or not ref.is_measure:
+            issues.append(f"{at}: {error or f'{g.field} is a column, a gradient colors a measure'}")
+        for color in (g.min, g.mid, g.max):
+            if color is not None:
+                try:
+                    palette.color(color)
+                except ValueError as exc:
+                    issues.append(f"{at}: {exc}")
+        if (g.mid is None) != (g.mid_value is None):
+            issues.append(f"{at}: 'mid' and 'mid_value' go together (a diverging scale needs its middle value)")
+        given = [x for x in (g.min_value, g.mid_value if g.mid else None, g.max_value) if x is not None]
+        if given != sorted(given) or len(set(given)) != len(given):
+            issues.append(f"{at}: min_value, mid_value and max_value must increase, got {given}")
+    if any(h.field in {g.field for g in v.gradients} for h in v.highlights):
+        issues.append(f"{where}: a measure takes highlights or a gradient, not both")
+    return issues
+
+
 def _check_filters(project: Project, where: str, v: VisualSpec) -> list[str]:
     issues: list[str] = []
     if v.filters and v.type == "card":
@@ -297,6 +330,7 @@ def _check_visual(project: Project, where: str, v: VisualSpec) -> list[str]:
     issues += _check_highlights(project, where, v)
     issues += _check_filters(project, where, v)
     issues += _check_legend(project, where, v)
+    issues += _check_gradients(project, where, v)
     if v.sort_by is not None and v.sort_by not in fields:
         issues.append(f"{where}: sort_by '{v.sort_by}' must be one of the visual's fields")
     return issues

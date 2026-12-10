@@ -109,6 +109,17 @@ class HighlightSpec(_Strict):
     apply: Literal["background", "font"] = Field("background", description="Cell background or text (tables)")
 
 
+class GradientSpec(_Strict):
+    field: str = Field(description="A measure of the visual's values, '[Measure]'")
+    min: str = Field(description="Color of the lowest value: a color name (accent, good...) or '#RRGGBB'")
+    max: str = Field(description="Color of the highest value")
+    mid: str | None = Field(None, description="Optional middle color, for a scale that diverges around mid_value")
+    min_value: float | None = Field(None, description="Value given the min color; default: the lowest value shown")
+    mid_value: float | None = Field(None, description="Value given the mid color; required with mid")
+    max_value: float | None = Field(None, description="Value given the max color; default: the highest value shown")
+    apply: Literal["background", "font"] = Field("background", description="Cell background or text")
+
+
 class FilterSpec(_Strict):
     field: str = Field(description="A measure, '[Measure]'; rows of the visual that fail the test are hidden")
     operator: Literal[">=", ">", "<=", "<", "="] = ">="
@@ -157,6 +168,10 @@ class VisualSpec(_Strict):
         default=[], description="Color a measure by thresholds: table cells (tableEx) or the value (card)"
     )
     totals: bool = Field(True, description="Totals of a tableEx or pivotTable; turn off when values are ratios")
+    gradients: list[GradientSpec] = Field(
+        default=[],
+        description="Color scale on a measure of a tableEx or pivotTable (heat map): min, optional mid, max",
+    )
     filters: list[FilterSpec] = Field(
         default=[],
         description="Visual-level filters on measures, e.g. hide the rows of a table built on too few data points",

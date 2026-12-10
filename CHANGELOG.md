@@ -15,6 +15,9 @@ All notable changes to this project. The format follows
   of a column for the whole report (every chart with that legend, and donut slices), whatever the
   order of the series; `legend_colors` overrides it for one visual. Written as `scopeId` data point
   selectors, the ones Desktop writes. Values are checked against the data.
+- **Gradients on tables and matrices** (spec `gradients`): a color scale on a measure (heat map), two
+  colors or three around a middle value, on the cell background or the text. Written as the
+  `FillRule` Desktop writes from *Conditional formatting > Gradient*.
 - **Scatter chart** (spec `type: scatterChart`): `category` gives one point per value, `values` the X
   and Y measures and an optional size measure. Visual filters on measures apply, e.g. to leave out
   the points built on too few data.

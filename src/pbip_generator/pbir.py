@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from .ids import stable_name, stable_uuid
-from .model import FieldRef, MeasureFilter, Page, Project, Visual
+from .model import FieldRef, Gradient, MeasureFilter, Page, Project, Visual
 from .themes import theme_digest
 
 _BASE = "https://developer.microsoft.com/json-schemas/fabric"
@@ -191,6 +191,17 @@ def render_visual(project: Project, page_id: str, index: int, v: Visual) -> tupl
                     },
                 }
             )
+    for g in v.gradients:
+        prop = "backColor" if g.apply == "background" else "fontColor"
+        objects.setdefault("values", []).append(
+            {
+                "properties": {prop: {"solid": {"color": {"expr": _fill_rule(g)}}}},
+                "selector": {
+                    "data": [{"dataViewWildcard": {"matchingOption": 1}}],
+                    "metadata": f"{g.target.table}.{g.target.name}",
+                },
+            }
+        )
     if objects:
         visual["objects"] = objects
     if v.title:
@@ -201,6 +212,29 @@ def render_visual(project: Project, page_id: str, index: int, v: Visual) -> tupl
             title["fontSize"] = _literal(TITLE_SIZE)
         visual["visualContainerObjects"] = {"title": [{"properties": title}]}
     return name, dumps(_container(name, index, v, visual))
+
+
+def _number_literal(value: float) -> dict[str, Any]:
+    return {"Literal": {"Value": f"{value!r}D" if not float(value).is_integer() else f"{int(value)}D"}}
+
+
+def _fill_rule(g: Gradient) -> dict[str, Any]:
+    """A color scale, as Desktop writes it from Conditional formatting > Gradient. The stop colors
+    are plain literals: wrapped in ``expr`` they break the report (PBIR_FILLRULE_STOP_DOUBLE_WRAP)."""
+    names = ("min", "max") if len(g.stops) == 2 else ("min", "mid", "max")
+    rule: dict[str, Any] = {}
+    for name, (color, value) in zip(names, g.stops, strict=True):
+        stop: dict[str, Any] = {"color": {"Literal": {"Value": f"'{color}'"}}}
+        if value is not None:
+            stop["value"] = _number_literal(value)
+        rule[name] = stop
+    rule["nullColoringStrategy"] = {"strategy": {"Literal": {"Value": "'noColor'"}}}
+    return {
+        "FillRule": {
+            "Input": {"SelectRef": {"ExpressionName": f"{g.target.table}.{g.target.name}"}},
+            "FillRule": {f"linearGradient{len(g.stops)}": rule},
+        }
+    }
 
 
 def _text_literal(value: str) -> dict[str, Any]:

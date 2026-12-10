@@ -371,6 +371,22 @@ pages:
         legend_colors: {Entreprise: '#8A8F98'}               # optional, this visual only
 ```
 
+`gradients` turn a measure of a table or a matrix into a heat map: one color per value between `min`
+and `max`, with an optional `mid` for a scale that diverges around a value. Colors are names of the
+theme palette (`accent`, `good`, `bad`...) or `#RRGGBB`; without `min_value` / `max_value`, the scale
+runs from the lowest to the highest value shown.
+
+```yaml
+      - type: pivotTable
+        title: Points par match par période
+        rows: ['Matchs[Sélection]']
+        columns: ['Matchs[Période]']
+        values: ['[Points par match]']
+        gradients:
+          - {field: '[Points par match]', min: '#2A2F45', max: '#F5B841'}
+          # diverging: {field: ..., min: bad, mid: '#FFFFFF', max: good, mid_value: 0}
+```
+
 A visual filter on a measure hides the rows (or bars) that fail a test, like the *Filters on this
 visual* pane in Desktop. Typical use: leave out the rows built on too few data points.
 
