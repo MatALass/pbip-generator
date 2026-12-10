@@ -122,18 +122,65 @@ def render_static_resources(project: Project) -> dict[str, str]:
     return {f"RegisteredResources/{theme_file_name(project)}": dumps(theme)}
 
 
+def _run(project: Project, text: str, size: float, color: str | None, bold: bool) -> dict[str, Any]:
+    style: dict[str, Any] = {"fontWeight": "bold"} if bold else {}
+    style["fontSize"] = f"{size:g}pt"
+    color = color or (project.palette.text if project.palette is not None else None)
+    if color:
+        style["color"] = color  # text runs ignore the theme: black on a dark page otherwise
+    return {"value": text, "textStyle": style}
+
+
 def _textbox(project: Project, v: Visual) -> dict[str, Any]:
-    style: dict[str, Any] = {"fontWeight": "bold", "fontSize": f"{v.text_size}pt"}
-    if project.palette is not None:
-        style["color"] = project.palette.text  # text runs ignore the theme: black on a dark page otherwise
-    run = {"value": v.text or "", "textStyle": style}
-    return {"visualType": "textbox", "objects": {"general": [{"properties": {"paragraphs": [{"textRuns": [run]}]}}]}}
+    if v.paragraphs:
+        paragraphs = [
+            {"textRuns": [_run(project, r.text, r.size, r.color, r.bold) for r in runs]} for runs in v.paragraphs
+        ]
+    else:
+        paragraphs = [{"textRuns": [_run(project, v.text or "", v.text_size, None, True)]}]
+    general = [{"properties": {"paragraphs": paragraphs}}]
+    visual: dict[str, Any] = {"visualType": "textbox", "objects": {"general": general}}
+    if v.paragraphs:
+        # Rich text (page header, footer) is laid out to the pixel: no padding around it.
+        zero = _literal(0)
+        padding = {"top": zero, "bottom": zero, "left": zero, "right": zero}
+        visual["visualContainerObjects"] = {"padding": [{"properties": padding}]}
+    return visual
+
+
+def _shape(v: Visual) -> dict[str, Any]:
+    """Page furniture: a flat rectangle of one color, without the card look the theme gives visuals."""
+    off = [{"properties": {"show": _literal(False)}}]
+    return {
+        "visualType": "shape",
+        "objects": {
+            "shape": [{"properties": {"tileShape": _literal("rectangle")}, "selector": {"id": "default"}}],
+            "fill": [
+                {
+                    "properties": {
+                        "show": _literal(True),
+                        "fillColor": _solid_color(v.fill or "#FFFFFF"),
+                        "transparency": _literal(0),
+                    },
+                    "selector": {"id": "default"},
+                }
+            ],
+            "outline": [{"properties": {"show": _literal(False)}, "selector": {"id": "default"}}],
+        },
+        "visualContainerObjects": {"title": off, "background": off, "border": off, "dropShadow": off},
+    }
+
+
+def _solid_color(color: str) -> dict[str, Any]:
+    return {"solid": {"color": _literal(color)}}
 
 
 def render_visual(project: Project, page_id: str, index: int, v: Visual) -> tuple[str, str]:
     name = stable_name(project.name, page_id, str(index), v.visual_type)
     if v.visual_type == "textbox":
         return name, dumps(_container(name, index, v, _textbox(project, v)))
+    if v.visual_type == "shape":
+        return name, dumps(_container(name, index, v, _shape(v)))
     query: dict[str, Any] = {
         "queryState": {role: {"projections": [_projection(r) for r in refs]} for role, refs in v.roles.items()}
     }

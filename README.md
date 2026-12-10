@@ -288,7 +288,8 @@ In a report spec, `theme` starts from a built-in theme and can change its colors
 
 ```yaml
 theme:
-  preset: dark                     # light | dark
+  preset: dark                     # light | dark | editorial
+  header: plain                    # plain | band
   accent: '#9AA5FF'                # KPI values
   data_colors: ['#4E79A7', '#F28E2B', '#E15759', '#76B7B2', '#59A14F', '#EDC948', '#B07AA1']
   file: themes/football.json       # optional, relative to the spec; merged on top of the built-in theme
@@ -301,6 +302,25 @@ top of the built-in theme: objects are merged, other values (lists, colors) repl
 the file does not mention keeps the built-in look. Its `foreground` and `background`, if any, are also
 used for the page titles. Through the MCP server, a relative `file` is read from the data folder and
 must stay inside `PBIP_ALLOWED_ROOTS`.
+
+The `editorial` preset is a light, flat look: cream page, white cards with a thin beige border and
+no shadow, navy text and white-on-navy table headers. Its series colors are colour-blind safe
+(Okabe-Ito hues) and the accent blue stays out of them, kept for the page furniture. Every text color
+passes 4.5:1 on the page and on the cards. It pairs with two page options:
+
+```yaml
+source: "Source : Kaggle, International football results 1872-2026"   # footer on every page
+theme:
+  preset: editorial
+  header: band
+```
+
+- `header: band` puts the header on a band in the card color, under a 5 px accent line, with a
+  chapter number above the page title (`CHAPITRE 01`, or `CHAPTER 01` in English) and the page
+  `purpose` under it as a subtitle. The band and the lines are `shape` visuals drawn first, under
+  everything else; the layout checks let them overlap the title and the slicers.
+- `source` adds a footer with the data source and the page number (`01 / 03`) on every page; the body
+  of the page ends above it.
 
 ### Report spec: describe the pages, not their pixels
 
@@ -556,7 +576,7 @@ src/pbip_generator/
 ├── spec.py        # report spec (pages, measures, theme) and its compilation
 ├── validate.py    # checks of a spec against the model
 ├── templates.py   # page templates
-├── themes.py      # built-in light and dark themes
+├── themes.py      # built-in light, dark and editorial themes
 ├── labels.py      # generated names in French and English
 ├── dictionary.py  # data dictionary (Markdown)
 ├── mcp_server.py  # MCP server for Claude Desktop / Claude Code

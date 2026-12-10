@@ -35,6 +35,13 @@ class Palette:
     shadow_transparency: int
     extra_colors: tuple[str, ...]
     series: tuple[str, ...] | None = None  # full list of series colors, given by the spec
+    radius: int = 10  # corner radius of visuals
+    shadow: bool = True  # drop shadow under visuals
+    kpi: str | None = None  # KPI values, if not the accent color
+    header_text: str | None = None  # table header text, if not the text color (dark header rows)
+    table_outline: str | None = None  # line under table headers, if not the accent color
+    gridline: str | None = None  # chart gridlines, if not the border color
+    dotted_grid: bool = False
 
     @property
     def data_colors(self) -> list[str]:
@@ -85,6 +92,34 @@ PRESETS = {
         bad="#FF5A5F",
         shadow_transparency=40,
         extra_colors=("#FFB547", "#7C83FD", "#3DDC97", "#F78FB3", "#4FC3F7"),
+    ),
+    # Cream page, white flat cards, navy text: the look of the Velib report (EFREI P1), with its
+    # contrast fixed (secondary text 5.2:1 on the page) and one meaning per color. Series colors are
+    # Okabe-Ito hues, readable by colour-blind people; good and bad are teal and vermilion, not a
+    # green/red pair. The accent blue stays out of the series: it is kept for the page furniture.
+    "editorial": Palette(
+        page="#F5F2EB",
+        surface="#FFFFFF",
+        header="#0E2A47",
+        stripe="#FAF8F3",
+        border="#E2DCCF",
+        text="#0E2A47",
+        muted="#5E6673",
+        accent="#147BBF",
+        secondary="#E69F00",
+        good="#1B7F79",
+        neutral="#E69F00",
+        bad="#D55E00",
+        shadow_transparency=100,
+        extra_colors=(),
+        series=("#0E2A47", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#4B3B8F", "#9AA1AB"),
+        radius=6,
+        shadow=False,
+        kpi="#0E2A47",
+        header_text="#FFFFFF",
+        table_outline="#E2DCCF",
+        gridline="#EEEAE1",
+        dotted_grid=True,
     ),
 }
 
@@ -154,6 +189,26 @@ def _solid(color: str) -> dict[str, Any]:
 def build_theme(name: str, p: Palette) -> dict[str, Any]:
     """The theme JSON, as Power BI Desktop imports it (View > Themes > Browse for themes)."""
     title = {"show": True, "fontColor": _solid(p.text), "fontSize": 12, "fontFamily": "Segoe UI Semibold"}
+    kpi = p.kpi or p.accent
+    shadow: dict[str, Any] = {"show": False}
+    if p.shadow:
+        shadow = {
+            "show": True,
+            "color": _solid("#000000"),
+            "position": "Outer",
+            "preset": "Custom",
+            "shadowBlur": 10,
+            "shadowDistance": 2,
+            "shadowSpread": 0,
+            "transparency": p.shadow_transparency,
+        }
+    value_axis: dict[str, Any] = {
+        "labelColor": _solid(p.muted),
+        "titleColor": _solid(p.muted),
+        "gridlineColor": _solid(p.gridline or p.border),
+    }
+    if p.dotted_grid:
+        value_axis["gridlineStyle"] = "dotted"
     return {
         "name": name,
         "dataColors": p.data_colors,
@@ -167,7 +222,7 @@ def build_theme(name: str, p: Palette) -> dict[str, Any]:
         "center": p.neutral,
         "minimum": p.bad,
         "textClasses": {
-            "callout": {"fontFace": "Segoe UI Semibold", "fontSize": 28, "color": p.accent},
+            "callout": {"fontFace": "Segoe UI Semibold", "fontSize": 28, "color": kpi},
             "title": {"fontFace": "Segoe UI Semibold", "fontSize": 12, "color": p.text},
             "header": {"fontFace": "Segoe UI Semibold", "fontSize": 12, "color": p.text},
             "label": {"fontFace": "Segoe UI", "fontSize": 10, "color": p.muted},
@@ -177,30 +232,13 @@ def build_theme(name: str, p: Palette) -> dict[str, Any]:
                 "*": {
                     # Every visual is a card on the page: its own background, rounded border, shadow.
                     "background": [{"show": True, "color": _solid(p.surface), "transparency": 0}],
-                    "border": [{"show": True, "color": _solid(p.border), "radius": 10}],
-                    "dropShadow": [
-                        {
-                            "show": True,
-                            "color": _solid("#000000"),
-                            "position": "Outer",
-                            "preset": "Custom",
-                            "shadowBlur": 10,
-                            "shadowDistance": 2,
-                            "shadowSpread": 0,
-                            "transparency": p.shadow_transparency,
-                        }
-                    ],
+                    "border": [{"show": True, "color": _solid(p.border), "radius": p.radius}],
+                    "dropShadow": [shadow],
                     "padding": [{"top": 8, "bottom": 8, "left": 12, "right": 12}],
                     "title": [title],
                     "visualHeader": [{"background": _solid(p.surface), "foreground": _solid(p.muted)}],
                     "categoryAxis": [{"labelColor": _solid(p.muted), "titleColor": _solid(p.muted)}],
-                    "valueAxis": [
-                        {
-                            "labelColor": _solid(p.muted),
-                            "titleColor": _solid(p.muted),
-                            "gridlineColor": _solid(p.border),
-                        }
-                    ],
+                    "valueAxis": [value_axis],
                     "legend": [{"labelColor": _solid(p.muted)}],
                     "labels": [{"color": _solid(p.text)}],
                 }
@@ -213,7 +251,7 @@ def build_theme(name: str, p: Palette) -> dict[str, Any]:
             },
             "card": {
                 "*": {
-                    "labels": [{"color": _solid(p.accent), "fontSize": 30, "fontFamily": "Segoe UI Semibold"}],
+                    "labels": [{"color": _solid(kpi), "fontSize": 30, "fontFamily": "Segoe UI Semibold"}],
                     "categoryLabels": [{"color": _solid(p.muted)}],
                 }
             },
@@ -221,7 +259,7 @@ def build_theme(name: str, p: Palette) -> dict[str, Any]:
                 "*": {
                     "columnHeaders": [
                         {
-                            "fontColor": _solid(p.text),
+                            "fontColor": _solid(p.header_text or p.text),
                             "backColor": _solid(p.header),
                             "fontFamily": "Segoe UI Semibold",
                             "fontSize": 10,
@@ -240,11 +278,11 @@ def build_theme(name: str, p: Palette) -> dict[str, Any]:
                         {
                             "gridHorizontal": True,
                             "gridHorizontalColor": _solid(p.border),
-                            "outlineColor": _solid(p.accent),
+                            "outlineColor": _solid(p.table_outline or p.accent),
                             "rowPadding": 4,
                         }
                     ],
-                    "total": [{"fontColor": _solid(p.text), "backColor": _solid(p.header)}],
+                    "total": [{"fontColor": _solid(p.header_text or p.text), "backColor": _solid(p.header)}],
                 }
             },
             "slicer": {

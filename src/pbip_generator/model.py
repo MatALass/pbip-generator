@@ -165,6 +165,19 @@ class Visual:
     # Fixed color per value of the legend (or of a donut's category): {value: '#RRGGBB'}.
     colors_field: FieldRef | None = None
     colors: dict[str, str] = field(default_factory=dict)
+    # Rich textbox: paragraphs of runs, used instead of ``text`` when given.
+    paragraphs: list[list[TextRun]] = field(default_factory=list)
+    # Page furniture (header band, rules): the color of a "shape" visual drawn under the others.
+    # Layout checks let it overlap other visuals and do not apply the minimum size.
+    fill: str | None = None
+
+
+@dataclass(frozen=True)
+class TextRun:
+    text: str
+    size: float  # points
+    color: str | None = None  # '#RRGGBB'; None: the theme's text color
+    bold: bool = False
 
 
 @dataclass
