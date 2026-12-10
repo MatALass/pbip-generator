@@ -12,7 +12,7 @@ from difflib import get_close_matches
 from .inference import quote_dax_table
 from .layout import CHART_MAX_CATEGORIES
 from .model import DataType, FieldRef, Project
-from .spec import CHART_TYPES, TEMPLATE_SLOTS, ReportSpec, VisualSpec
+from .spec import CHART_TYPES, TEMPLATE_SLOTS, PageSpec, ReportSpec, VisualSpec
 
 _REF = re.compile(r"^\s*(?:'?(?P<table>[^'\[\]]+?)'?)?\s*\[(?P<name>[^\[\]]+)\]\s*$")
 # DAX: strings and comments are removed before references are looked up.
@@ -336,6 +336,40 @@ def _check_visual(project: Project, where: str, v: VisualSpec) -> list[str]:
     return issues
 
 
+def _check_slicer_defaults(project: Project, where: str, page: PageSpec) -> list[str]:
+    issues: list[str] = []
+    for text, raw in page.slicer_defaults.items():
+        at = f"{where}.slicer_defaults['{text}']"
+        if text not in page.slicers:
+            issues.append(f"{at}: must be one of the page's slicers ({', '.join(page.slicers) or 'none'})")
+            continue
+        values = raw if isinstance(raw, list) else [raw]
+        if not values:
+            issues.append(f"{at}: give at least one value, or leave the slicer out of slicer_defaults")
+        if text in page.single_select and len(values) > 1:
+            issues.append(f"{at}: a single_select slicer opens on one value, got {len(values)}")
+        ref, errors = resolve(project, text)
+        if ref is None or ref.is_measure:
+            continue  # reported with the slicers
+        table = project.table(ref.table)
+        column = table.column(ref.name)
+        if column.data_type == DataType.INT64:
+            for value in values:
+                if isinstance(value, bool) or not str(value).lstrip("-").isdigit():
+                    issues.append(f"{at}: '{text}' holds whole numbers, got '{value}'")
+        elif column.data_type == DataType.STRING:
+            if column.values and not table.sampled:
+                for value in values:
+                    if str(value) not in column.values:
+                        hint = _hint(str(value), list(column.values), "values")
+                        issues.append(f"{at}: '{value}' is not a value of '{text}', {hint}")
+        else:
+            issues.append(
+                f"{at}: default values apply to a text or whole-number column, '{text}' is {column.data_type.value}"
+            )
+    return issues
+
+
 def validate_spec(spec: ReportSpec, project: Project) -> list[str]:
     """Every issue of the spec once applied to ``project``; empty when the report can be built."""
     issues = _check_measures(spec, project)
@@ -350,6 +384,7 @@ def validate_spec(spec: ReportSpec, project: Project) -> list[str]:
         for text in page.single_select:
             if text not in page.slicers:
                 issues.append(f"{where}: single_select '{text}' must be one of the page's slicers")
+        issues += _check_slicer_defaults(project, where, page)
         if page.template == "table":
             if page.kpis:
                 issues.append(f"{where}: template 'table' has no KPI row, use 'kpis_table' to keep the KPIs")

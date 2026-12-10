@@ -49,6 +49,7 @@ Build Power BI reports (PBIP projects) from a folder of CSV/Excel files.
    - split a chart by a column with 'legend' (one measure); give a value the same color everywhere
      with 'category_colors' {'Table[Column]': {value: '#RRGGBB'}}, set once for the report;
    - turn a measure of a tableEx or pivotTable into a heat map with 'gradients' (min, optional mid, max);
+   - open a slicer on chosen values with the page's 'slicer_defaults' {'Table[Column]': value or [values]};
    - color the measure a reader must notice with 'highlights' (thresholds -> good/neutral/bad...),
      turn 'totals' off on tables whose columns are ratios, and use 'single_select' for a slicer
      the page needs exactly one value of (one team, one client);

@@ -18,6 +18,9 @@ All notable changes to this project. The format follows
 - **Gradients on tables and matrices** (spec `gradients`): a color scale on a measure (heat map), two
   colors or three around a middle value, on the cell background or the text. Written as the
   `FillRule` Desktop writes from *Conditional formatting > Gradient*.
+- **Slicer defaults** (spec `slicer_defaults`): the values a slicer opens on, for text or whole-number
+  columns, one value for a `single_select` slicer, checked against the data. Written as the `In`
+  selection Desktop saves in the slicer.
 - **Scatter chart** (spec `type: scatterChart`): `category` gives one point per value, `values` the X
   and Y measures and an optional size measure. Visual filters on measures apply, e.g. to leave out
   the points built on too few data.

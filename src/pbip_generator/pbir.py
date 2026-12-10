@@ -289,7 +289,25 @@ def _slicer_objects(v: Visual) -> dict[str, Any]:
     }
     if v.single_select:
         objects["selection"] = [{"properties": {"singleSelect": _literal(True), "strictSingleSelect": _literal(True)}}]
+    if v.selected:
+        objects["general"] = [{"properties": {"filter": {"filter": _selection_filter(v)}}}]
     return objects
+
+
+def _selection_filter(v: Visual) -> dict[str, Any]:
+    """The values a slicer opens on: an ``In`` condition, as Desktop saves a selection."""
+    (ref,) = v.roles["Values"]
+    alias = "s"
+    values = [
+        [{"Literal": {"Value": f"{value}L"}}] if isinstance(value, int) else [_text_literal(value)]
+        for value in v.selected
+    ]
+    column = {"Column": {"Expression": {"SourceRef": {"Source": alias}}, "Property": ref.name}}
+    return {
+        "Version": 2,
+        "From": [{"Name": alias, "Entity": ref.table, "Type": 0}],
+        "Where": [{"Condition": {"In": {"Expressions": [column], "Values": values}}}],
+    }
 
 
 # ComparisonKind of the semantic query language.

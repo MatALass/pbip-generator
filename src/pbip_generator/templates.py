@@ -12,7 +12,7 @@ Every page has the same frame, so a report reads the same way from page to page:
 from __future__ import annotations
 
 from .layout import GAP, MARGIN, PAGE_H, PAGE_W
-from .model import FieldRef, Gradient, Highlight, MeasureFilter, Page, Project, TableRole, Visual
+from .model import DataType, FieldRef, Gradient, Highlight, MeasureFilter, Page, Project, TableRole, Visual
 from .spec import CHART_TYPES, PageSpec, VisualSpec
 from .validate import resolve
 
@@ -146,8 +146,24 @@ def compile_page(
     for i, ref in enumerate(slicers):
         x = PAGE_W - MARGIN - (len(slicers) - i) * (SLICER_W + GAP) + GAP
         single = spec.slicers[i] in spec.single_select
+        raw = spec.slicer_defaults.get(spec.slicers[i], [])
+        selected = raw if isinstance(raw, list) else [raw]
+        if project.table(ref.table).column(ref.name).data_type == DataType.INT64:
+            selected = [int(v) for v in selected]
+        else:
+            selected = [str(v) for v in selected]
         page.visuals.append(
-            Visual("slicer", {"Values": [ref]}, x, MARGIN, SLICER_W, HEADER_H, title=ref.name, single_select=single)
+            Visual(
+                "slicer",
+                {"Values": [ref]},
+                x,
+                MARGIN,
+                SLICER_W,
+                HEADER_H,
+                title=ref.name,
+                single_select=single,
+                selected=selected,
+            )
         )
     top = MARGIN + HEADER_H + GAP
     if spec.template != "table":

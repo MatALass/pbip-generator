@@ -332,6 +332,14 @@ pages:
 Every page gets a title, up to 3 slicers and up to 4 KPI cards on top, then the template's slots
 (`kpis_2x2`: 4, `kpis_1_2`: 1 wide + 2, `kpis_2`: 2, `kpis_table` and `table`: 1 full width).
 
+A slicer can open on chosen values (text or whole-number columns, checked against the data):
+
+```yaml
+    slicers: ['Matchs[Sélection]', 'Calendrier[Année]']
+    single_select: ['Matchs[Sélection]']
+    slicer_defaults: {'Matchs[Sélection]': Brésil, 'Calendrier[Année]': [2024, 2025]}
+```
+
 Visuals: `card`, `lineChart`, `clusteredColumnChart`, `clusteredBarChart`, `donutChart`, `tableEx`,
 `textbox`, `pivotTable`, the matrix: a measure across two dimensions, and `scatterChart`: one point
 per value of a column, placed by two measures.

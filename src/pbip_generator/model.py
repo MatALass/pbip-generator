@@ -160,6 +160,7 @@ class Visual:
     gradients: list[Gradient] = field(default_factory=list)
     totals: bool = True  # total row of a table
     single_select: bool = False  # slicer that takes exactly one value
+    selected: list[str | int] = field(default_factory=list)  # slicer values selected when the report opens
     filters: list[MeasureFilter] = field(default_factory=list)  # visual-level filters on measures
     # Fixed color per value of the legend (or of a donut's category): {value: '#RRGGBB'}.
     colors_field: FieldRef | None = None

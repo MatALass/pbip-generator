@@ -197,6 +197,11 @@ class PageSpec(_Strict):
     )
     slicers: list[str] = Field(default=[], max_length=3, description="Columns, 'Table[Column]'")
     single_select: list[str] = Field(default=[], description="Slicers of this page that take exactly one value")
+    slicer_defaults: dict[str, str | int | list[str | int]] = Field(
+        default={},
+        description="Values selected when the report opens, per slicer of this page: "
+        "{'Table[Column]': value or [values]}; one value for a single_select slicer. Text or whole-number columns",
+    )
     kpis: list[str] = Field(default=[], max_length=4, description="Measures shown as cards at the top")
     visuals: list[VisualSpec]
 
