@@ -130,7 +130,16 @@ HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
 
 
 class ThemeSpec(_Strict):
-    preset: Literal["light", "dark"] = "light"
+    preset: Literal["light", "dark", "editorial"] = Field(
+        "light",
+        description="light: grey page, white cards with a shadow; dark: night page; editorial: cream page, "
+        "flat white cards, navy text, colour-blind safe series (pairs well with header: band)",
+    )
+    header: Literal["plain", "band"] = Field(
+        "plain",
+        description="plain: page title alone; band: a header band in the card color with an accent line on "
+        "top, a chapter number, the title and the page purpose as subtitle",
+    )
     accent: HexColor | None = Field(None, description="Main color: KPI values, first series")
     secondary: HexColor | None = None
     data_colors: list[HexColor] = Field(
@@ -227,6 +236,11 @@ class ReportSpec(_Strict):
         "{'Table[Column]': {value: '#RRGGBB'}}. Applied to every chart with that column as legend, and to "
         "donutChart slices, so a value keeps its color whatever the order of the series",
     )
+    source: str | None = Field(
+        None,
+        description="Data source shown in a footer on every page, with the page number: "
+        "'Kaggle: International football results 1872-2026'",
+    )
     pages: list[PageSpec] = Field(min_length=1)
 
     # Folder of the spec file: relative paths of the spec (theme.file) are read from there.
@@ -301,7 +315,7 @@ def build_project_from_spec(
 ) -> Project:
     """Infer the model from the data, apply the spec, check it, and lay out its pages."""
     from .inference import infer_project
-    from .templates import compile_page
+    from .templates import PageChrome, compile_page
     from .validate import validate_spec
 
     name = name or spec.name or Path(data_dir).resolve().name
@@ -320,7 +334,17 @@ def build_project_from_spec(
         _apply_theme_file(project, spec)
     colors = _add_color_measures(project, spec)
     category_colors = _category_colors(project, spec)
-    project.pages = [compile_page(project, page, colors, category_colors) for page in spec.pages]
+    total = len(spec.pages)
+    project.pages = [
+        compile_page(
+            project,
+            page,
+            colors,
+            category_colors,
+            PageChrome(band=spec.theme.header == "band", source=spec.source, index=i, total=total),
+        )
+        for i, page in enumerate(spec.pages, start=1)
+    ]
     return project
 
 

@@ -7,6 +7,14 @@ All notable changes to this project. The format follows
 ## [0.2.0] - unreleased
 
 ### Added
+- **Editorial preset** (`theme.preset: editorial`): cream page, flat white cards with a beige border,
+  navy text, white-on-navy table headers, dotted gridlines, colour-blind safe series, accent kept out
+  of the series. Taken from the Velib report of the EFREI course, with its contrast fixed: every text
+  color passes 4.5:1.
+- **Header band and footer** (`theme.header: band`, report `source`): a header band in the card color
+  under an accent line, with a chapter number, the page title and the page purpose as subtitle; a
+  footer with the data source and the page number. The band and lines are `shape` visuals, which the
+  layout checks let sit under other visuals.
 - **Series palette and theme file in a spec** (`theme.data_colors`, `theme.file`): up to 12 series
   colors in order, and a Power BI theme JSON merged key by key on top of the built-in theme. Through
   the MCP server the theme file must lie inside `PBIP_ALLOWED_ROOTS`.

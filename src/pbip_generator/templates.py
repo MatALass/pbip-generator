@@ -6,17 +6,49 @@ Every page has the same frame, so a report reads the same way from page to page:
     | Page title                      [slicer] [slicer] [slicer] |   header, 80 px
     | [KPI]        [KPI]        [KPI]        [KPI]               |   KPI row, 96 px (kpis_* templates)
     | body: the template's slots                                 |
+    | source                                           01 / 03  |   footer, 20 px (report source set)
     +-----------------------------------------------------------+
+
+With the band header, the header sits on a band in the card color, under an accent line, and
+shows a chapter number above the title and the page purpose under it.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from .layout import GAP, MARGIN, PAGE_H, PAGE_W, SLICER_H
-from .model import DataType, FieldRef, Gradient, Highlight, MeasureFilter, Page, Project, TableRole, Visual
+from .model import (
+    DataType,
+    FieldRef,
+    Gradient,
+    Highlight,
+    MeasureFilter,
+    Page,
+    Project,
+    TableRole,
+    TextRun,
+    Visual,
+)
 from .spec import CHART_TYPES, PageSpec, VisualSpec
 from .validate import resolve
 
 HEADER_H, KPI_H, SLICER_W = SLICER_H, 96, 220  # the header band is as tall as a slicer
+BAND_H = MARGIN + HEADER_H + GAP // 2  # header band, from the top of the page
+RULE_H = 5  # accent line on top of the band
+FOOTER_H = 20
+WORDS = {"fr": "CHAPITRE", "en": "CHAPTER"}
+
+
+@dataclass(frozen=True)
+class PageChrome:
+    """What frames every page: header style, footer source, page number."""
+
+    band: bool = False
+    source: str | None = None
+    index: int = 1
+    total: int = 1
+
 
 Rect = tuple[float, float, float, float]
 
@@ -26,9 +58,9 @@ def _row(n: int, y: float, h: float) -> list[Rect]:
     return [(MARGIN + i * (w + GAP), y, w, h) for i in range(n)]
 
 
-def body_slots(template: str, top: float) -> list[Rect]:
-    """Positions of the template's visuals, in the area below ``top``."""
-    height = PAGE_H - MARGIN - top
+def body_slots(template: str, top: float, bottom: float = PAGE_H - MARGIN) -> list[Rect]:
+    """Positions of the template's visuals, in the area between ``top`` and ``bottom``."""
+    height = bottom - top
     half = (height - GAP) / 2
     if template == "kpis_2x2":
         return _row(2, top, half) + _row(2, top + half + GAP, half)
@@ -136,13 +168,38 @@ def compile_page(
     spec: PageSpec,
     colors: dict[int, FieldRef] | None = None,
     category_colors: CategoryColors | None = None,
+    chrome: PageChrome | None = None,
 ) -> Page:
+    chrome = chrome or PageChrome()
+    palette = project.palette
     page = Page(spec.name)
     slicers = [_ref(project, s) for s in spec.slicers]
     slicers_w = len(slicers) * (SLICER_W + GAP)
-    page.visuals.append(
-        Visual("textbox", {}, MARGIN, MARGIN, PAGE_W - 2 * MARGIN - slicers_w, HEADER_H, text=spec.name, text_size=20)
-    )
+    title_w = PAGE_W - 2 * MARGIN - slicers_w
+    if chrome.band and palette is not None:
+        page.visuals += [
+            Visual("shape", {}, 0, 0, PAGE_W, BAND_H, fill=palette.surface),
+            Visual("shape", {}, 0, 0, PAGE_W, RULE_H, fill=palette.accent),
+            Visual("shape", {}, 0, BAND_H, PAGE_W, 1, fill=palette.border),
+        ]
+        eyebrow = f"{WORDS.get(project.language, WORDS['en'])} {chrome.index:02d}"
+        title = Visual(
+            "textbox",
+            {},
+            MARGIN,
+            MARGIN,
+            title_w,
+            HEADER_H,
+            text=spec.name,
+            paragraphs=[
+                [TextRun(eyebrow, 8, palette.accent, bold=True)],
+                [TextRun(spec.name, 16, palette.text, bold=True)],
+                [TextRun(spec.purpose, 10, palette.muted)],
+            ],
+        )
+        page.visuals.append(title)
+    else:
+        page.visuals.append(Visual("textbox", {}, MARGIN, MARGIN, title_w, HEADER_H, text=spec.name, text_size=20))
     for i, ref in enumerate(slicers):
         x = PAGE_W - MARGIN - (len(slicers) - i) * (SLICER_W + GAP) + GAP
         single = spec.slicers[i] in spec.single_select
@@ -165,12 +222,35 @@ def compile_page(
                 selected=selected,
             )
         )
-    top = MARGIN + HEADER_H + GAP
+    top = (BAND_H if chrome.band and palette is not None else MARGIN + HEADER_H) + GAP
+    bottom = PAGE_H - MARGIN
+    if chrome.source:
+        footer_y = PAGE_H - MARGIN // 2 - FOOTER_H
+        muted = palette.muted if palette else None
+        accent = palette.accent if palette else None
+        page.visuals.append(
+            Visual(
+                "textbox",
+                {},
+                MARGIN,
+                footer_y,
+                PAGE_W - 2 * MARGIN,
+                FOOTER_H,
+                text=chrome.source,
+                paragraphs=[
+                    [
+                        TextRun(chrome.source, 8, muted),
+                        TextRun(f"     {chrome.index:02d} / {chrome.total:02d}", 8, accent, bold=True),
+                    ]
+                ],
+            )
+        )
+        bottom = footer_y - GAP // 2
     if spec.template != "table":
         for text, (x, y, w, h) in zip(spec.kpis, _row(len(spec.kpis), top, KPI_H), strict=True):
             ref = _ref(project, text)
             page.visuals.append(Visual("card", {"Values": [ref]}, x, y, w, h, title=ref.name))
         top += KPI_H + GAP
-    for visual, rect in zip(spec.visuals, body_slots(spec.template, top), strict=True):
+    for visual, rect in zip(spec.visuals, body_slots(spec.template, top, bottom), strict=True):
         page.visuals.append(_visual(project, visual, rect, colors or {}, category_colors))
     return page

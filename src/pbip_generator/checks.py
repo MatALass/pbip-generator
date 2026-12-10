@@ -55,6 +55,12 @@ def _label(v: Visual, index: int) -> str:
     return f"#{index} {v.visual_type} '{v.title or v.text or first or '?'}'"
 
 
+def _text_height(v: Visual) -> float:
+    """Height a textbox needs for its lines: 1.4 line height, points to pixels, and some padding."""
+    sizes = [max(r.size for r in runs) for runs in v.paragraphs if runs] or [v.text_size]
+    return max(16.0, sum(size * 4 / 3 * 1.4 for size in sizes) + 4)
+
+
 def _overlap(a: Visual, b: Visual) -> bool:
     return (
         a.x + a.width - TOLERANCE > b.x
@@ -75,7 +81,11 @@ def check_page(page: Page) -> list[LayoutIssue]:
             add(i, v, f"starts outside the page (x={v.x:g}, y={v.y:g})")
         if v.x + v.width > page.width + TOLERANCE or v.y + v.height > page.height + TOLERANCE:
             add(i, v, f"ends outside the {page.width}x{page.height} page")
+        if v.fill:  # page furniture: no minimum size, may sit under other visuals
+            continue
         min_w, min_h = MIN_SIZE.get(v.visual_type, DEFAULT_MIN_SIZE)
+        if v.visual_type == "textbox":
+            min_h = _text_height(v)
         if v.width < min_w - TOLERANCE or v.height < min_h - TOLERANCE:
             add(i, v, f"{v.width:g}x{v.height:g} is too small, its data is cut (minimum {min_w:g}x{min_h:g})")
         if v.visual_type != "textbox" and not any(v.roles.values()):
@@ -83,6 +93,8 @@ def check_page(page: Page) -> list[LayoutIssue]:
     for i, a in enumerate(page.visuals):
         for j in range(i + 1, len(page.visuals)):
             b = page.visuals[j]
+            if a.fill or b.fill:
+                continue
             if _overlap(a, b):
                 add(j, b, f"overlaps {_label(a, i)}")
     return issues

@@ -43,7 +43,8 @@ Build Power BI reports (PBIP projects) from a folder of CSV/Excel files.
      'rows' (1 to 3 columns), 'columns' (one column, 12 values at most), 'values' (measures);
    - set 'language' to the reader's language (fr or en): it names the calendar and the automatic
      measures, so profile the data again after changing it;
-   - pick a theme for the audience (theme.preset light or dark, optional accent color);
+   - pick a theme for the audience (theme.preset light, dark or editorial, theme.header plain or band,
+     optional accent color; report source for a footer);
      theme.data_colors sets every series color in order, theme.file applies a Power BI theme JSON
      (relative to the data folder, inside the allowed folders);
    - split a chart by a column with 'legend' (one measure); give a value the same color everywhere
