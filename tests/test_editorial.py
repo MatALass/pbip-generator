@@ -139,3 +139,43 @@ def test_footer_without_band(example_data):
 def test_unknown_header_is_refused():
     with pytest.raises(SpecError, match="theme.header"):
         parse_spec(_spec({"header": "banner"}))
+
+
+# --------------------------------------------------------------------------- #
+# Found on the first render in Power BI Desktop
+
+
+def test_shapes_have_no_visible_outline(example_data):
+    spec = parse_spec(_spec({"preset": "editorial", "header": "band"}))
+    files = render_project(build_project_from_spec(example_data, spec))
+    for shape in (v for v in _visuals(files) if v["visual"]["visualType"] == "shape"):
+        outline = shape["visual"]["objects"]["outline"][0]["properties"]
+        fill = shape["visual"]["objects"]["fill"][0]["properties"]["fillColor"]
+        # Desktop draws a default outline even switched off: same color as the fill, no weight.
+        assert outline["weight"]["expr"]["Literal"]["Value"] == "0D"
+        assert outline["transparency"]["expr"]["Literal"]["Value"] == "100D"
+        assert outline["lineColor"] == fill
+
+
+def test_long_subtitle_is_caught_by_the_layout_checks(example_data):
+    raw = _spec({"preset": "editorial", "header": "band"})
+    raw["pages"][0]["purpose"] = "Quelles sélections dominent sur l'ensemble de l'histoire ? " * 3
+    project = build_project_from_spec(example_data, parse_spec(raw))
+    issues = check_pages(project.pages)
+    assert any("too small" in str(i) and "textbox" in str(i) for i in issues)
+
+
+def test_gradient_too_dark_for_the_cell_text_is_reported(example_data):
+    raw = _spec({"preset": "editorial"})
+    table = next(v for p in raw["pages"] for v in p["visuals"] if v["type"] in ("tableEx", "pivotTable"))
+    measure = next(v for v in table["values"] if v.startswith("["))
+    table["gradients"] = [{"field": measure, "min": "#FAF8F3", "max": "#0E2A47"}]
+    with pytest.warns(UserWarning, match="leaves the cell text"):
+        project = build_project_from_spec(example_data, parse_spec(raw))
+        render_project(project)
+    issues = check_pages(project.pages)
+    assert any("#0E2A47" in str(i) and "4.5:1" in str(i) for i in issues)
+
+    table["gradients"] = [{"field": measure, "min": "#FAF8F3", "max": "#9FB0C7"}]  # light enough
+    project = build_project_from_spec(example_data, parse_spec(raw))
+    assert not [i for i in check_pages(project.pages) if "gradient" in str(i)]

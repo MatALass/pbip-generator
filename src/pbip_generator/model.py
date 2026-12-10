@@ -170,6 +170,7 @@ class Visual:
     # Page furniture (header band, rules): the color of a "shape" visual drawn under the others.
     # Layout checks let it overlap other visuals and do not apply the minimum size.
     fill: str | None = None
+    text_color: str | None = None  # color of the cell text, to check gradients against
 
 
 @dataclass(frozen=True)

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from .errors import PbipGeneratorError
 from .model import Page, Project, Visual
+from .themes import contrast_ratio
 
 # Smallest size (width, height) at which a visual still shows its data, title included.
 # A dropdown slicer needs its header and its box: below ~56 px only the header is drawn.
@@ -27,6 +28,9 @@ MIN_SIZE: dict[str, tuple[float, float]] = {
     "scatterChart": (240, 180),
 }
 DEFAULT_MIN_SIZE = (160, 120)
+
+# Cell text over a gradient background must stay readable (WCAG AA for text).
+MIN_TEXT_CONTRAST = 4.5
 
 # Rounding noise from computed layouts (column widths divided by n).
 TOLERANCE = 0.5
@@ -55,10 +59,19 @@ def _label(v: Visual, index: int) -> str:
     return f"#{index} {v.visual_type} '{v.title or v.text or first or '?'}'"
 
 
+def _lines(text: str, size: float, width: float) -> int:
+    """Lines a text takes in ``width`` px: about 0.55 em per character, wrapped."""
+    per_line = max(1, int(width / (size * 4 / 3 * 0.55)))
+    return max(1, -(-len(text) // per_line))
+
+
 def _text_height(v: Visual) -> float:
-    """Height a textbox needs for its lines: 1.4 line height, points to pixels, and some padding."""
-    sizes = [max(r.size for r in runs) for runs in v.paragraphs if runs] or [v.text_size]
-    return max(16.0, sum(size * 4 / 3 * 1.4 for size in sizes) + 4)
+    """Height a textbox needs: its lines once wrapped, 1.4 line height, points to pixels, padding."""
+    paragraphs = [(" ".join(r.text for r in runs), max(r.size for r in runs)) for runs in v.paragraphs if runs]
+    if not paragraphs:
+        paragraphs = [(v.text or "", v.text_size)]
+    height = sum(_lines(text, size, v.width) * size * 4 / 3 * 1.4 for text, size in paragraphs)
+    return max(16.0, height + 4)
 
 
 def _overlap(a: Visual, b: Visual) -> bool:
@@ -88,6 +101,18 @@ def check_page(page: Page) -> list[LayoutIssue]:
             min_h = _text_height(v)
         if v.width < min_w - TOLERANCE or v.height < min_h - TOLERANCE:
             add(i, v, f"{v.width:g}x{v.height:g} is too small, its data is cut (minimum {min_w:g}x{min_h:g})")
+        for g in v.gradients:
+            if g.apply != "background" or not v.text_color:
+                continue
+            for color, _ in g.stops:
+                ratio = contrast_ratio(v.text_color, color)
+                if ratio < MIN_TEXT_CONTRAST:
+                    add(
+                        i,
+                        v,
+                        f"gradient color {color} leaves the cell text ({v.text_color}) at {ratio:.1f}:1, "
+                        f"below {MIN_TEXT_CONTRAST}:1: its numbers cannot be read; pick a lighter color",
+                    )
         if v.visual_type != "textbox" and not any(v.roles.values()):
             add(i, v, "has no field")
     for i, a in enumerate(page.visuals):
