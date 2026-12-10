@@ -80,6 +80,9 @@ All notable changes to this project. The format follows
 - Theme registration rejected by `powerbi-report-author validate` (PBIR_THEME_FILE_NAME_MISMATCH): the
   `name` inside the theme file is now the file name referenced by `report.json`, `.json` included. The
   file name carries a hash of the content, so Desktop does not keep a cached older theme.
+- Slicers 80 px high instead of 64 (header 28 + selector 32 + padding 8/8): below that, Desktop may
+  clip or hide the slicer header (`powerbi-report-author validate`: PBIR_SLICER_HEADER_MAY_CLIP). The
+  page header band follows, so every page starts 16 px lower.
 - Slicer header text size written as `textSize` in the built-in themes (`fontSize` is not a property
   of the slicer header).
 - The spec validation accepted no column created inside a DAX expression: `[@p]` after

@@ -3,7 +3,7 @@
 Every page has the same frame, so a report reads the same way from page to page:
 
     +-----------------------------------------------------------+
-    | Page title                      [slicer] [slicer] [slicer] |   header, 64 px
+    | Page title                      [slicer] [slicer] [slicer] |   header, 80 px
     | [KPI]        [KPI]        [KPI]        [KPI]               |   KPI row, 96 px (kpis_* templates)
     | body: the template's slots                                 |
     +-----------------------------------------------------------+
@@ -11,12 +11,12 @@ Every page has the same frame, so a report reads the same way from page to page:
 
 from __future__ import annotations
 
-from .layout import GAP, MARGIN, PAGE_H, PAGE_W
+from .layout import GAP, MARGIN, PAGE_H, PAGE_W, SLICER_H
 from .model import DataType, FieldRef, Gradient, Highlight, MeasureFilter, Page, Project, TableRole, Visual
 from .spec import CHART_TYPES, PageSpec, VisualSpec
 from .validate import resolve
 
-HEADER_H, KPI_H, SLICER_W = 64, 96, 220
+HEADER_H, KPI_H, SLICER_W = SLICER_H, 96, 220  # the header band is as tall as a slicer
 
 Rect = tuple[float, float, float, float]
 

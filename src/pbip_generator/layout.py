@@ -8,6 +8,9 @@ from .model import DataType, FieldRef, Page, Project, Table, TableRole, Visual
 
 PAGE_W, PAGE_H = 1280, 720
 MARGIN, GAP = 16, 16
+# Height of a dropdown slicer: header 28 + selector 32 + the theme padding 8/8, snapped to 8 px
+# (powerbi-report-author validate: PBIR_SLICER_HEADER_MAY_CLIP below it).
+SLICER_H = 80
 
 
 def _category_columns(project: Project, max_distinct: int = 50) -> list[FieldRef]:
@@ -94,7 +97,7 @@ def _slicers(project: Project, categories: list[FieldRef]) -> list[Visual]:
         return []
     width = 280
     return [
-        Visual("slicer", {"Values": [f]}, MARGIN + i * (width + GAP), MARGIN, width, 64, title=f.name)
+        Visual("slicer", {"Values": [f]}, MARGIN + i * (width + GAP), MARGIN, width, SLICER_H, title=f.name)
         for i, f in enumerate(fields)
     ]
 
@@ -106,7 +109,7 @@ def build_pages(project: Project) -> list[Page]:
     categories = _category_columns(project)
     cal: Table | None = project.date_table
     slicers = _slicers(project, categories)
-    top = MARGIN + (64 + GAP if slicers else 0)
+    top = MARGIN + (SLICER_H + GAP if slicers else 0)
 
     words = labels(project.language)
     overview = Page(words["overview"])
