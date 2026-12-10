@@ -162,7 +162,7 @@ def test_long_subtitle_is_caught_by_the_layout_checks(example_data):
     raw["pages"][0]["purpose"] = "Quelles sélections dominent sur l'ensemble de l'histoire ? " * 3
     project = build_project_from_spec(example_data, parse_spec(raw))
     issues = check_pages(project.pages)
-    assert any("too small" in str(i) and "textbox" in str(i) for i in issues)
+    assert any("text wraps" in str(i) and "characters" in str(i) for i in issues)
 
 
 def test_gradient_too_dark_for_the_cell_text_is_reported(example_data):

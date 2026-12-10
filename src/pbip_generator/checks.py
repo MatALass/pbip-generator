@@ -99,6 +99,18 @@ def check_page(page: Page) -> list[LayoutIssue]:
         min_w, min_h = MIN_SIZE.get(v.visual_type, DEFAULT_MIN_SIZE)
         if v.visual_type == "textbox":
             min_h = _text_height(v)
+            if v.height < min_h - TOLERANCE:
+                longest = max(
+                    (runs for runs in v.paragraphs if runs), key=lambda r: sum(len(x.text) for x in r), default=None
+                )
+                size = max(r.size for r in longest) if longest else v.text_size
+                fits = max(1, int(v.width / (size * 4 / 3 * 0.55)))
+                add(
+                    i,
+                    v,
+                    f"text wraps and needs {min_h:.0f} px of {v.height:g}: keep each line under ~{fits} characters",
+                )
+                continue
         if v.width < min_w - TOLERANCE or v.height < min_h - TOLERANCE:
             add(i, v, f"{v.width:g}x{v.height:g} is too small, its data is cut (minimum {min_w:g}x{min_h:g})")
         for g in v.gradients:
