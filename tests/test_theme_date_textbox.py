@@ -23,11 +23,16 @@ def _with_theme(example_data: Path, tmp_path: Path) -> dict[str, str]:
 
 def test_theme_is_registered_and_written(example_data, tmp_path):
     files = _with_theme(example_data, tmp_path)
-    assert json.loads(files["Ventes.Report/StaticResources/RegisteredResources/Sable.json"]) == THEME
+    ((path, text),) = [(k, v) for k, v in files.items() if "/RegisteredResources/" in k]
+    file_name = path.rsplit("/", 1)[1]
+    assert file_name.startswith("Sable-") and file_name.endswith(".json")  # name + hash of the content
+    written = json.loads(text)
+    # Content unchanged; the name is the file name, as report.json references it.
+    assert {**written, "name": THEME["name"]} == THEME and written["name"] == file_name
     report = json.loads(files["Ventes.Report/definition/report.json"])
-    assert report["themeCollection"]["customTheme"]["name"] == "Sable.json"
+    assert report["themeCollection"]["customTheme"]["name"] == file_name
     item = report["resourcePackages"][0]["items"][0]
-    assert item == {"name": "Sable.json", "path": "Sable.json", "type": "CustomTheme"}
+    assert item == {"name": file_name, "path": file_name, "type": "CustomTheme"}
 
 
 def test_theme_report_matches_schema(example_data, tmp_path, schema_validator):

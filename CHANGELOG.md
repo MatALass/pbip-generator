@@ -7,6 +7,20 @@ All notable changes to this project. The format follows
 ## [0.2.0] - unreleased
 
 ### Added
+- **Series palette and theme file in a spec** (`theme.data_colors`, `theme.file`): up to 12 series
+  colors in order, and a Power BI theme JSON merged key by key on top of the built-in theme. Through
+  the MCP server the theme file must lie inside `PBIP_ALLOWED_ROOTS`.
+- **Legend and colors per value** (spec `legend`, `category_colors`, `legend_colors`): a column, bar or
+  line chart split into one series per value of a column; `category_colors` pins a color to each value
+  of a column for the whole report (every chart with that legend, and donut slices), whatever the
+  order of the series; `legend_colors` overrides it for one visual. Written as `scopeId` data point
+  selectors, the ones Desktop writes. Values are checked against the data.
+- **Gradients on tables and matrices** (spec `gradients`): a color scale on a measure (heat map), two
+  colors or three around a middle value, on the cell background or the text. Written as the
+  `FillRule` Desktop writes from *Conditional formatting > Gradient*.
+- **Slicer defaults** (spec `slicer_defaults`): the values a slicer opens on, for text or whole-number
+  columns, one value for a `single_select` slicer, checked against the data. Written as the `In`
+  selection Desktop saves in the slicer.
 - **Scatter chart** (spec `type: scatterChart`): `category` gives one point per value, `values` the X
   and Y measures and an optional size measure. Visual filters on measures apply, e.g. to leave out
   the points built on too few data.
@@ -63,6 +77,14 @@ All notable changes to this project. The format follows
   report them as messages; any other exception is a bug and keeps its traceback.
 
 ### Fixed
+- Theme registration rejected by `powerbi-report-author validate` (PBIR_THEME_FILE_NAME_MISMATCH): the
+  `name` inside the theme file is now the file name referenced by `report.json`, `.json` included. The
+  file name carries a hash of the content, so Desktop does not keep a cached older theme.
+- Slicers 80 px high instead of 64 (header 28 + selector 32 + padding 8/8): below that, Desktop may
+  clip or hide the slicer header (`powerbi-report-author validate`: PBIR_SLICER_HEADER_MAY_CLIP). The
+  page header band follows, so every page starts 16 px lower.
+- Slicer header text size written as `textSize` in the built-in themes (`fontSize` is not a property
+  of the slicer header).
 - The spec validation accepted no column created inside a DAX expression: `[@p]` after
   `ADDCOLUMNS(..., "@p", ...)` (also `SELECTCOLUMNS`, `SUMMARIZE`) is now known.
 - `overwrite` no longer deletes the source data when the project is regenerated from its own

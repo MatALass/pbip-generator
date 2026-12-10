@@ -7,7 +7,8 @@ import re
 from typing import Any
 
 from .ids import stable_name, stable_uuid
-from .model import FieldRef, MeasureFilter, Page, Project, Visual
+from .model import FieldRef, Gradient, MeasureFilter, Page, Project, Visual
+from .themes import theme_digest
 
 _BASE = "https://developer.microsoft.com/json-schemas/fabric"
 SCHEMAS = {
@@ -96,16 +97,29 @@ def _projection(ref: FieldRef) -> dict:
 THEME_REPORT_VERSION = "5.55"
 
 
+def theme_stem(project: Project) -> str:
+    """``<Name>-<hash of the content>``, the theme's file name without ``.json``.
+
+    The hash changes with the content, so Desktop does not reuse a cached older version.
+    """
+    theme = project.theme or {}
+    raw = str(theme.get("name") or project.name)
+    base = re.sub(r"[^A-Za-z0-9_-]+", "_", raw).strip("_") or "Theme"
+    return f"{base}-{theme_digest(theme)}"
+
+
 def theme_file_name(project: Project) -> str:
-    raw = str((project.theme or {}).get("name") or project.name)
-    return re.sub(r"[^A-Za-z0-9_-]+", "_", raw).strip("_") + ".json"
+    return theme_stem(project) + ".json"
 
 
 def render_static_resources(project: Project) -> dict[str, str]:
     """Files of ``<Name>.Report/StaticResources`` (the custom theme, if any)."""
     if not project.theme:
         return {}
-    return {f"RegisteredResources/{theme_file_name(project)}": dumps(project.theme)}
+    # The ``name`` inside the theme must be the file name referenced by report.json, ``.json``
+    # included (powerbi-report-author: PBIR_THEME_FILE_NAME_MISMATCH).
+    theme = {**project.theme, "name": theme_file_name(project)}
+    return {f"RegisteredResources/{theme_file_name(project)}": dumps(theme)}
 
 
 def _textbox(project: Project, v: Visual) -> dict[str, Any]:
@@ -160,6 +174,8 @@ def render_visual(project: Project, page_id: str, index: int, v: Visual) -> tupl
             {"properties": {"show": _literal(True), "labelStyle": _literal("Category, percent of total")}}
         ]
         objects["legend"] = [{"properties": {"show": _literal(False)}}]
+    if v.colors and v.colors_field is not None:
+        objects["dataPoint"] = [_value_color(v.colors_field, value, color) for value, color in v.colors.items()]
     for h in v.highlights:
         color = {"solid": {"color": {"expr": _field(h.color)}}}
         if v.visual_type == "card":
@@ -175,6 +191,17 @@ def render_visual(project: Project, page_id: str, index: int, v: Visual) -> tupl
                     },
                 }
             )
+    for g in v.gradients:
+        prop = "backColor" if g.apply == "background" else "fontColor"
+        objects.setdefault("values", []).append(
+            {
+                "properties": {prop: {"solid": {"color": {"expr": _fill_rule(g)}}}},
+                "selector": {
+                    "data": [{"dataViewWildcard": {"matchingOption": 1}}],
+                    "metadata": f"{g.target.table}.{g.target.name}",
+                },
+            }
+        )
     if objects:
         visual["objects"] = objects
     if v.title:
@@ -185,6 +212,55 @@ def render_visual(project: Project, page_id: str, index: int, v: Visual) -> tupl
             title["fontSize"] = _literal(TITLE_SIZE)
         visual["visualContainerObjects"] = {"title": [{"properties": title}]}
     return name, dumps(_container(name, index, v, visual))
+
+
+def _number_literal(value: float) -> dict[str, Any]:
+    return {"Literal": {"Value": f"{value!r}D" if not float(value).is_integer() else f"{int(value)}D"}}
+
+
+def _fill_rule(g: Gradient) -> dict[str, Any]:
+    """A color scale, as Desktop writes it from Conditional formatting > Gradient. The stop colors
+    are plain literals: wrapped in ``expr`` they break the report (PBIR_FILLRULE_STOP_DOUBLE_WRAP)."""
+    names = ("min", "max") if len(g.stops) == 2 else ("min", "mid", "max")
+    rule: dict[str, Any] = {}
+    for name, (color, value) in zip(names, g.stops, strict=True):
+        stop: dict[str, Any] = {"color": {"Literal": {"Value": f"'{color}'"}}}
+        if value is not None:
+            stop["value"] = _number_literal(value)
+        rule[name] = stop
+    rule["nullColoringStrategy"] = {"strategy": {"Literal": {"Value": "'noColor'"}}}
+    return {
+        "FillRule": {
+            "Input": {"SelectRef": {"ExpressionName": f"{g.target.table}.{g.target.name}"}},
+            "FillRule": {f"linearGradient{len(g.stops)}": rule},
+        }
+    }
+
+
+def _text_literal(value: str) -> dict[str, Any]:
+    escaped = value.replace("'", "''")
+    return {"Literal": {"Value": f"'{escaped}'"}}
+
+
+def _value_color(ref: FieldRef, value: str, color: str) -> dict[str, Any]:
+    """The color of one value of a legend (or of a donut's category): a ``scopeId`` selector, the
+    one Desktop writes when a single series color is changed. Only ComparisonKind 0 (equal) is honored."""
+    return {
+        "properties": {"fill": {"solid": {"color": _literal(color)}}},
+        "selector": {
+            "data": [
+                {
+                    "scopeId": {
+                        "Comparison": {
+                            "ComparisonKind": 0,
+                            "Left": _field(ref),
+                            "Right": _text_literal(value),
+                        }
+                    }
+                }
+            ]
+        },
+    }
 
 
 TITLE_COLOR, TITLE_SIZE = "#252423", 12
@@ -213,7 +289,25 @@ def _slicer_objects(v: Visual) -> dict[str, Any]:
     }
     if v.single_select:
         objects["selection"] = [{"properties": {"singleSelect": _literal(True), "strictSingleSelect": _literal(True)}}]
+    if v.selected:
+        objects["general"] = [{"properties": {"filter": {"filter": _selection_filter(v)}}}]
     return objects
+
+
+def _selection_filter(v: Visual) -> dict[str, Any]:
+    """The values a slicer opens on: an ``In`` condition, as Desktop saves a selection."""
+    (ref,) = v.roles["Values"]
+    alias = "s"
+    values = [
+        [{"Literal": {"Value": f"{value}L"}}] if isinstance(value, int) else [_text_literal(value)]
+        for value in v.selected
+    ]
+    column = {"Column": {"Expression": {"SourceRef": {"Source": alias}}, "Property": ref.name}}
+    return {
+        "Version": 2,
+        "From": [{"Name": alias, "Entity": ref.table, "Type": 0}],
+        "Where": [{"Condition": {"In": {"Expressions": [column], "Values": values}}}],
+    }
 
 
 # ComparisonKind of the semantic query language.

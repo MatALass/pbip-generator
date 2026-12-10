@@ -3,7 +3,7 @@
 Every page has the same frame, so a report reads the same way from page to page:
 
     +-----------------------------------------------------------+
-    | Page title                      [slicer] [slicer] [slicer] |   header, 64 px
+    | Page title                      [slicer] [slicer] [slicer] |   header, 80 px
     | [KPI]        [KPI]        [KPI]        [KPI]               |   KPI row, 96 px (kpis_* templates)
     | body: the template's slots                                 |
     +-----------------------------------------------------------+
@@ -11,12 +11,12 @@ Every page has the same frame, so a report reads the same way from page to page:
 
 from __future__ import annotations
 
-from .layout import GAP, MARGIN, PAGE_H, PAGE_W
-from .model import FieldRef, Highlight, MeasureFilter, Page, Project, TableRole, Visual
+from .layout import GAP, MARGIN, PAGE_H, PAGE_W, SLICER_H
+from .model import DataType, FieldRef, Gradient, Highlight, MeasureFilter, Page, Project, TableRole, Visual
 from .spec import CHART_TYPES, PageSpec, VisualSpec
 from .validate import resolve
 
-HEADER_H, KPI_H, SLICER_W = 64, 96, 220
+HEADER_H, KPI_H, SLICER_W = SLICER_H, 96, 220  # the header band is as tall as a slicer
 
 Rect = tuple[float, float, float, float]
 
@@ -46,7 +46,16 @@ def _ref(project: Project, text: str) -> FieldRef:
     return ref
 
 
-def _visual(project: Project, spec: VisualSpec, rect: Rect, colors: dict[int, FieldRef]) -> Visual:
+CategoryColors = dict[tuple[str, str], dict[str, str]]  # (table, column) -> {value: '#RRGGBB'}
+
+
+def _visual(
+    project: Project,
+    spec: VisualSpec,
+    rect: Rect,
+    colors: dict[int, FieldRef],
+    category_colors: CategoryColors | None = None,
+) -> Visual:
     x, y, w, h = rect
     if spec.type == "textbox":
         return Visual("textbox", {}, x, y, w, h, text=spec.text, text_size=spec.text_size)
@@ -55,6 +64,8 @@ def _visual(project: Project, spec: VisualSpec, rect: Rect, colors: dict[int, Fi
     if spec.type in CHART_TYPES:
         category = _ref(project, spec.category or "")
         roles = {"Category": [category], "Y": values}
+        if spec.legend:
+            roles["Series"] = [_ref(project, spec.legend)]
         sort_by = values[0]
         if project.table(category.table).role == TableRole.DATE:
             # A time axis reads left to right, whatever the measure does.
@@ -79,6 +90,28 @@ def _visual(project: Project, spec: VisualSpec, rect: Rect, colors: dict[int, Fi
     highlights = [
         Highlight(_ref(project, hl.field), colors[id(hl)], hl.apply) for hl in spec.highlights if id(hl) in colors
     ]
+    palette = project.palette
+    gradients = [
+        Gradient(
+            _ref(project, g.field),
+            [
+                (palette.color(c) if palette else c.upper(), value)
+                for c, value in ((g.min, g.min_value), (g.mid, g.mid_value), (g.max, g.max_value))
+                if c is not None
+            ],
+            g.apply,
+        )
+        for g in spec.gradients
+    ]
+    # Fixed colors per value: the legend's, or the slices of a donut. The report-wide table first,
+    # then the visual's own colors on top.
+    colors_field = roles["Series"][0] if "Series" in roles else None
+    if colors_field is None and spec.type == "donutChart":
+        colors_field = roles["Category"][0]
+    fixed: dict[str, str] = {}
+    if colors_field is not None:
+        fixed = {**(category_colors or {}).get((colors_field.table, colors_field.name), {})}
+        fixed.update(spec.legend_colors)
     return Visual(
         spec.type,
         roles,
@@ -90,12 +123,20 @@ def _visual(project: Project, spec: VisualSpec, rect: Rect, colors: dict[int, Fi
         sort_by=sort_by,
         sort_descending=descending,
         highlights=highlights,
+        gradients=gradients,
         totals=spec.totals,
         filters=[MeasureFilter(_ref(project, f.field), f.operator, f.value) for f in spec.filters],
+        colors_field=colors_field if fixed else None,
+        colors={value: color.upper() for value, color in fixed.items()},
     )
 
 
-def compile_page(project: Project, spec: PageSpec, colors: dict[int, FieldRef] | None = None) -> Page:
+def compile_page(
+    project: Project,
+    spec: PageSpec,
+    colors: dict[int, FieldRef] | None = None,
+    category_colors: CategoryColors | None = None,
+) -> Page:
     page = Page(spec.name)
     slicers = [_ref(project, s) for s in spec.slicers]
     slicers_w = len(slicers) * (SLICER_W + GAP)
@@ -105,8 +146,24 @@ def compile_page(project: Project, spec: PageSpec, colors: dict[int, FieldRef] |
     for i, ref in enumerate(slicers):
         x = PAGE_W - MARGIN - (len(slicers) - i) * (SLICER_W + GAP) + GAP
         single = spec.slicers[i] in spec.single_select
+        raw = spec.slicer_defaults.get(spec.slicers[i], [])
+        selected = raw if isinstance(raw, list) else [raw]
+        if project.table(ref.table).column(ref.name).data_type == DataType.INT64:
+            selected = [int(v) for v in selected]
+        else:
+            selected = [str(v) for v in selected]
         page.visuals.append(
-            Visual("slicer", {"Values": [ref]}, x, MARGIN, SLICER_W, HEADER_H, title=ref.name, single_select=single)
+            Visual(
+                "slicer",
+                {"Values": [ref]},
+                x,
+                MARGIN,
+                SLICER_W,
+                HEADER_H,
+                title=ref.name,
+                single_select=single,
+                selected=selected,
+            )
         )
     top = MARGIN + HEADER_H + GAP
     if spec.template != "table":
@@ -115,5 +172,5 @@ def compile_page(project: Project, spec: PageSpec, colors: dict[int, FieldRef] |
             page.visuals.append(Visual("card", {"Values": [ref]}, x, y, w, h, title=ref.name))
         top += KPI_H + GAP
     for visual, rect in zip(spec.visuals, body_slots(spec.template, top), strict=True):
-        page.visuals.append(_visual(project, visual, rect, colors or {}))
+        page.visuals.append(_visual(project, visual, rect, colors or {}, category_colors))
     return page

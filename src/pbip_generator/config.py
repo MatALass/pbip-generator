@@ -35,7 +35,6 @@ Example (every key is optional)::
 from __future__ import annotations
 
 import functools
-import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,6 +45,7 @@ import yaml
 from .errors import PbipGeneratorError
 from .labels import DEFAULT_CULTURE, LANGUAGES, labels
 from .model import DataType, Measure, Project, Relationship, TableRole
+from .themes import load_theme_file
 
 _REF = re.compile(r"^\s*(?P<table>.+?)\s*\[(?P<column>.+)\]\s*$")
 
@@ -172,12 +172,9 @@ class ProjectConfig:
         if not path.is_absolute() and self.base_dir is not None:
             path = self.base_dir / path
         try:
-            theme = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise ConfigError(f"Cannot read theme '{path}': {exc}") from exc
-        if not isinstance(theme, dict) or "name" not in theme:
-            raise ConfigError(f"Theme '{path}' must be a JSON object with a 'name'")
-        project.theme = theme
+            project.theme = load_theme_file(path)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
 
     @_config_errors
     def apply_measures(self, project: Project) -> None:

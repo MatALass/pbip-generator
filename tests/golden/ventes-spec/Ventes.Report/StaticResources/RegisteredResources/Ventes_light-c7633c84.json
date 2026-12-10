@@ -1,5 +1,5 @@
 {
-  "name": "Carburants light",
+  "name": "Ventes_light-c7633c84.json",
   "dataColors": [
     "#3B5BDB",
     "#12B886",
@@ -300,7 +300,7 @@
                 "color": "#677386"
               }
             },
-            "fontSize": 10
+            "textSize": 10
           }
         ],
         "items": [

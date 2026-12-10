@@ -36,16 +36,16 @@ error messages that list what is available (see ``validate.py``).
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 
 from .config import ConfigError, ProjectConfig
 from .errors import PbipGeneratorError
 from .labels import labels
 from .model import FieldRef, Measure, Project
-from .themes import build_theme, palette_for
+from .themes import build_theme, load_theme_file, merge_theme, palette_for, palette_from_theme
 
 VisualType = Literal[
     "card",
@@ -109,16 +109,42 @@ class HighlightSpec(_Strict):
     apply: Literal["background", "font"] = Field("background", description="Cell background or text (tables)")
 
 
+class GradientSpec(_Strict):
+    field: str = Field(description="A measure of the visual's values, '[Measure]'")
+    min: str = Field(description="Color of the lowest value: a color name (accent, good...) or '#RRGGBB'")
+    max: str = Field(description="Color of the highest value")
+    mid: str | None = Field(None, description="Optional middle color, for a scale that diverges around mid_value")
+    min_value: float | None = Field(None, description="Value given the min color; default: the lowest value shown")
+    mid_value: float | None = Field(None, description="Value given the mid color; required with mid")
+    max_value: float | None = Field(None, description="Value given the max color; default: the highest value shown")
+    apply: Literal["background", "font"] = Field("background", description="Cell background or text")
+
+
 class FilterSpec(_Strict):
     field: str = Field(description="A measure, '[Measure]'; rows of the visual that fail the test are hidden")
     operator: Literal[">=", ">", "<=", "<", "="] = ">="
     value: float
 
 
+HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+
+
 class ThemeSpec(_Strict):
     preset: Literal["light", "dark"] = "light"
-    accent: str | None = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$", description="Main color: KPI values, first series")
-    secondary: str | None = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    accent: HexColor | None = Field(None, description="Main color: KPI values, first series")
+    secondary: HexColor | None = None
+    data_colors: list[HexColor] = Field(
+        default=[],
+        max_length=12,
+        description="General series palette replacing the preset's. Power BI hands these colors out in the "
+        "order the series appear in each visual, so a value can get a different color from one visual to "
+        "another: use category_colors to pin a color to a value",
+    )
+    file: str | None = Field(
+        None,
+        description="Power BI theme JSON (View > Themes > Customize > export), applied on top of the built-in "
+        "theme: objects merged key by key, other values replaced. Path relative to the spec file",
+    )
 
 
 class VisualSpec(_Strict):
@@ -142,9 +168,23 @@ class VisualSpec(_Strict):
         default=[], description="Color a measure by thresholds: table cells (tableEx) or the value (card)"
     )
     totals: bool = Field(True, description="Totals of a tableEx or pivotTable; turn off when values are ratios")
+    gradients: list[GradientSpec] = Field(
+        default=[],
+        description="Color scale on a measure of a tableEx or pivotTable (heat map): min, optional mid, max",
+    )
     filters: list[FilterSpec] = Field(
         default=[],
         description="Visual-level filters on measures, e.g. hide the rows of a table built on too few data points",
+    )
+    legend: str | None = Field(
+        None,
+        description="Column splitting a clusteredColumnChart, clusteredBarChart or lineChart into one series "
+        "per value, 'Table[Column]'; takes a single measure in 'values'",
+    )
+    legend_colors: dict[str, HexColor] = Field(
+        default={},
+        description="Color per value of this visual's legend (or of a donutChart's category), "
+        "overriding category_colors: {value: '#RRGGBB'}",
     )
 
 
@@ -157,6 +197,11 @@ class PageSpec(_Strict):
     )
     slicers: list[str] = Field(default=[], max_length=3, description="Columns, 'Table[Column]'")
     single_select: list[str] = Field(default=[], description="Slicers of this page that take exactly one value")
+    slicer_defaults: dict[str, str | int | list[str | int]] = Field(
+        default={},
+        description="Values selected when the report opens, per slicer of this page: "
+        "{'Table[Column]': value or [values]}; one value for a single_select slicer. Text or whole-number columns",
+    )
     kpis: list[str] = Field(default=[], max_length=4, description="Measures shown as cards at the top")
     visuals: list[VisualSpec]
 
@@ -176,7 +221,16 @@ class ReportSpec(_Strict):
     relationships: RelationshipChanges = RelationshipChanges()
     measures: list[MeasureSpec] = []
     theme: ThemeSpec = Field(default_factory=ThemeSpec, description="Report look: light or dark, main colors")
+    category_colors: dict[str, dict[str, HexColor]] = Field(
+        default={},
+        description="One color per value of a column, set once for the whole report: "
+        "{'Table[Column]': {value: '#RRGGBB'}}. Applied to every chart with that column as legend, and to "
+        "donutChart slices, so a value keeps its color whatever the order of the series",
+    )
     pages: list[PageSpec] = Field(min_length=1)
+
+    # Folder of the spec file: relative paths of the spec (theme.file) are read from there.
+    _base_dir: Path | None = PrivateAttr(default=None)
 
     # ------------------------------------------------------------------ #
     def to_config(self) -> ProjectConfig:
@@ -233,7 +287,9 @@ def load_spec(path: Path) -> ReportSpec:
         raise SpecError([f"invalid YAML/JSON in {path}: {exc}"]) from exc
     if not isinstance(raw, dict):
         raise SpecError(["spec: the root must be a mapping"])
-    return parse_spec(raw)
+    spec = parse_spec(raw)
+    spec._base_dir = Path(path).resolve().parent
+    return spec
 
 
 def spec_json_schema() -> dict[str, Any]:
@@ -256,11 +312,51 @@ def build_project_from_spec(
     issues = validate_spec(spec, project)
     if issues:
         raise SpecError(issues)
-    project.palette = palette_for(spec.theme.preset, spec.theme.accent, spec.theme.secondary)
+    project.palette = palette_for(
+        spec.theme.preset, spec.theme.accent, spec.theme.secondary, spec.theme.data_colors or None
+    )
     project.theme = build_theme(f"{project.name} {spec.theme.preset}", project.palette)
+    if spec.theme.file:
+        _apply_theme_file(project, spec)
     colors = _add_color_measures(project, spec)
-    project.pages = [compile_page(project, page, colors) for page in spec.pages]
+    category_colors = _category_colors(project, spec)
+    project.pages = [compile_page(project, page, colors, category_colors) for page in spec.pages]
     return project
+
+
+def theme_file_path(spec: ReportSpec) -> Path | None:
+    """Where ``theme.file`` points to, relative paths read from the spec's folder."""
+    if not spec.theme.file:
+        return None
+    path = Path(spec.theme.file)
+    if not path.is_absolute() and spec._base_dir is not None:
+        path = spec._base_dir / path
+    return path
+
+
+def _apply_theme_file(project: Project, spec: ReportSpec) -> None:
+    path = theme_file_path(spec)
+    assert path is not None and project.theme is not None and project.palette is not None
+    try:
+        custom = load_theme_file(path)
+    except ValueError as exc:
+        raise SpecError([f"theme.file: {exc}"]) from exc
+    # The built-in theme keeps its name (and so its file name); the file only changes the content.
+    custom = {k: v for k, v in custom.items() if k != "name"}
+    project.theme = merge_theme(project.theme, custom)
+    project.palette = palette_from_theme(project.palette, project.theme)
+
+
+def _category_colors(project: Project, spec: ReportSpec) -> dict[tuple[str, str], dict[str, str]]:
+    """category_colors keyed by the resolved column, whatever way the spec wrote its name."""
+    from .validate import resolve
+
+    out: dict[tuple[str, str], dict[str, str]] = {}
+    for text, colors in spec.category_colors.items():
+        ref, _ = resolve(project, text)
+        assert ref is not None  # checked by validate_spec
+        out[(ref.table, ref.name)] = dict(colors)
+    return out
 
 
 def _dax_number(value: float) -> str:

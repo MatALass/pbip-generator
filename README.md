@@ -280,7 +280,27 @@ relationships:
 
 `theme:` takes the same JSON you would import in Desktop (*View > Themes > Browse for themes*).
 It is written to `<Name>.Report/StaticResources/RegisteredResources/` and registered in
-`report.json`, so the report opens already styled.
+`report.json`, so the report opens already styled. The file name carries a short hash of the
+content (`Ventes_dark-1a2b3c4d.json`): Desktop caches themes by name, so an edited theme gets a new
+name and is picked up on the next open.
+
+In a report spec, `theme` starts from a built-in theme and can change its colors or take a theme file:
+
+```yaml
+theme:
+  preset: dark                     # light | dark
+  accent: '#9AA5FF'                # KPI values
+  data_colors: ['#4E79A7', '#F28E2B', '#E15759', '#76B7B2', '#59A14F', '#EDC948', '#B07AA1']
+  file: themes/football.json       # optional, relative to the spec; merged on top of the built-in theme
+```
+
+`data_colors` (1 to 12 colors) is the general series palette. Power BI hands these colors out in the
+order the series appear in each visual, so the same value can get a different color in two visuals
+sorted differently: to pin a color to a value, use `category_colors` (see below). `file` is applied key by key on
+top of the built-in theme: objects are merged, other values (lists, colors) replaced, so everything
+the file does not mention keeps the built-in look. Its `foreground` and `background`, if any, are also
+used for the page titles. Through the MCP server, a relative `file` is read from the data folder and
+must stay inside `PBIP_ALLOWED_ROOTS`.
 
 ### Report spec: describe the pages, not their pixels
 
@@ -312,6 +332,14 @@ pages:
 Every page gets a title, up to 3 slicers and up to 4 KPI cards on top, then the template's slots
 (`kpis_2x2`: 4, `kpis_1_2`: 1 wide + 2, `kpis_2`: 2, `kpis_table` and `table`: 1 full width).
 
+A slicer can open on chosen values (text or whole-number columns, checked against the data):
+
+```yaml
+    slicers: ['Matchs[Sélection]', 'Calendrier[Année]']
+    single_select: ['Matchs[Sélection]']
+    slicer_defaults: {'Matchs[Sélection]': Brésil, 'Calendrier[Année]': [2024, 2025]}
+```
+
 Visuals: `card`, `lineChart`, `clusteredColumnChart`, `clusteredBarChart`, `donutChart`, `tableEx`,
 `textbox`, `pivotTable`, the matrix: a measure across two dimensions, and `scatterChart`: one point
 per value of a column, placed by two measures.
@@ -329,6 +357,42 @@ per value of a column, placed by two measures.
         title: Rating et ACS par joueur
         category: Joueurs[Joueur]                            # one point per player
         values: ['[ACS moyen]', '[Rating moyen]', '[Rounds joués]']   # X, Y, optional size
+```
+
+A `legend` splits a column, bar or line chart into one series per value of a column (one measure in
+`values`). Power BI colors series in the order they appear in each visual, so the same value would
+change color from one chart to another: `category_colors`, set once for the report, pins a color to
+each value of a column, in every chart that has it as legend and in donut slices. `legend_colors`
+overrides it for one visual.
+
+```yaml
+category_colors:
+  Clients[Segment]: {Particulier: '#56B4E9', Entreprise: '#D55E00'}
+pages:
+  - ...
+    visuals:
+      - type: clusteredBarChart
+        title: Chiffre d'affaires par région et par segment
+        category: Clients[Région]
+        legend: Clients[Segment]                             # up to 12 values
+        values: ['[Total Montant]']
+        legend_colors: {Entreprise: '#8A8F98'}               # optional, this visual only
+```
+
+`gradients` turn a measure of a table or a matrix into a heat map: one color per value between `min`
+and `max`, with an optional `mid` for a scale that diverges around a value. Colors are names of the
+theme palette (`accent`, `good`, `bad`...) or `#RRGGBB`; without `min_value` / `max_value`, the scale
+runs from the lowest to the highest value shown.
+
+```yaml
+      - type: pivotTable
+        title: Points par match par période
+        rows: ['Matchs[Sélection]']
+        columns: ['Matchs[Période]']
+        values: ['[Points par match]']
+        gradients:
+          - {field: '[Points par match]', min: '#2A2F45', max: '#F5B841'}
+          # diverging: {field: ..., min: bad, mid: '#FFFFFF', max: good, mid_value: 0}
 ```
 
 A visual filter on a measure hides the rows (or bars) that fail a test, like the *Filters on this

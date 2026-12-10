@@ -45,6 +45,7 @@ class Column:
     distinct_count: int = 0
     is_unique: bool = False
     years: tuple[int, int] | None = None  # first and last year of a dateTime column
+    values: tuple[str, ...] = ()  # distinct values of a short text column (to check colors and defaults)
 
     def __post_init__(self) -> None:
         if self.source_column is None:
@@ -125,6 +126,15 @@ class Highlight:
 
 
 @dataclass
+class Gradient:
+    """Color scale on a measure of a table or matrix: one color per value between min and max."""
+
+    target: FieldRef
+    stops: list[tuple[str, float | None]]  # (color, value) for min, [mid,] max; None: lowest / highest value
+    apply: str = "background"  # "background" | "font"
+
+
+@dataclass
 class MeasureFilter:
     """Visual-level filter: keep the rows (or points) of a visual where a measure passes a test."""
 
@@ -147,9 +157,14 @@ class Visual:
     text: str | None = None  # textbox content (visual_type "textbox")
     text_size: int = 20  # textbox font size, in points
     highlights: list[Highlight] = field(default_factory=list)
+    gradients: list[Gradient] = field(default_factory=list)
     totals: bool = True  # total row of a table
     single_select: bool = False  # slicer that takes exactly one value
+    selected: list[str | int] = field(default_factory=list)  # slicer values selected when the report opens
     filters: list[MeasureFilter] = field(default_factory=list)  # visual-level filters on measures
+    # Fixed color per value of the legend (or of a donut's category): {value: '#RRGGBB'}.
+    colors_field: FieldRef | None = None
+    colors: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

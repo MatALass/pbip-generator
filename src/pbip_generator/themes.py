@@ -8,8 +8,11 @@ colors. The same palette also names the colors a spec can use to highlight value
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -31,9 +34,12 @@ class Palette:
     bad: str
     shadow_transparency: int
     extra_colors: tuple[str, ...]
+    series: tuple[str, ...] | None = None  # full list of series colors, given by the spec
 
     @property
     def data_colors(self) -> list[str]:
+        if self.series:
+            return list(self.series)
         return [self.accent, self.secondary, *self.extra_colors]
 
     def color(self, name: str) -> str:
@@ -83,13 +89,62 @@ PRESETS = {
 }
 
 
-def palette_for(preset: str, accent: str | None = None, secondary: str | None = None) -> Palette:
+def palette_for(
+    preset: str,
+    accent: str | None = None,
+    secondary: str | None = None,
+    data_colors: list[str] | None = None,
+) -> Palette:
     palette = PRESETS[preset]
     if accent:
         palette = replace(palette, accent=accent.upper())
     if secondary:
         palette = replace(palette, secondary=secondary.upper())
+    if data_colors:
+        palette = replace(palette, series=tuple(c.upper() for c in data_colors))
     return palette
+
+
+def load_theme_file(path: Path) -> dict[str, Any]:
+    """A Power BI theme JSON (the file Desktop exports from View > Themes > Customize)."""
+    try:
+        theme = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Cannot read theme '{path}': {exc}") from exc
+    if not isinstance(theme, dict) or "name" not in theme:
+        raise ValueError(f"Theme '{path}' must be a JSON object with a 'name'")
+    return theme
+
+
+def merge_theme(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """``override`` applied on ``base``: objects are merged key by key, anything else is replaced."""
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = merge_theme(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def palette_from_theme(palette: Palette, theme: dict[str, Any]) -> Palette:
+    """Keep the palette in step with a merged theme: its text and visual background colors."""
+    changes = {}
+    if HEX.match(str(theme.get("foreground", ""))):
+        changes["text"] = theme["foreground"].upper()
+    if HEX.match(str(theme.get("background", ""))):
+        changes["surface"] = theme["background"].upper()
+    if isinstance(theme.get("dataColors"), list) and theme["dataColors"]:
+        changes["series"] = tuple(str(c).upper() for c in theme["dataColors"])
+    return replace(palette, **changes)
+
+
+def theme_digest(theme: dict[str, Any]) -> str:
+    """Short hash of the theme content (its name excluded). Desktop caches a theme by file name,
+    so the name changes with the content: an edited color is picked up on the next open."""
+    content = {k: v for k, v in theme.items() if k != "name"}
+    raw = json.dumps(content, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:8]
 
 
 def _solid(color: str) -> dict[str, Any]:
@@ -194,7 +249,7 @@ def build_theme(name: str, p: Palette) -> dict[str, Any]:
             },
             "slicer": {
                 "*": {
-                    "header": [{"fontColor": _solid(p.muted), "fontSize": 10}],
+                    "header": [{"fontColor": _solid(p.muted), "textSize": 10}],
                     "items": [{"fontColor": _solid(p.text), "background": _solid(p.surface)}],
                 }
             },
