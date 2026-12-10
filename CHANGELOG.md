@@ -7,6 +7,9 @@ All notable changes to this project. The format follows
 ## [0.2.0] - unreleased
 
 ### Added
+- **Series palette and theme file in a spec** (`theme.data_colors`, `theme.file`): up to 12 series
+  colors in order, and a Power BI theme JSON merged key by key on top of the built-in theme. Through
+  the MCP server the theme file must lie inside `PBIP_ALLOWED_ROOTS`.
 - **Scatter chart** (spec `type: scatterChart`): `category` gives one point per value, `values` the X
   and Y measures and an optional size measure. Visual filters on measures apply, e.g. to leave out
   the points built on too few data.
@@ -63,6 +66,11 @@ All notable changes to this project. The format follows
   report them as messages; any other exception is a bug and keeps its traceback.
 
 ### Fixed
+- Theme registration rejected by `powerbi-report-author validate` (PBIR_THEME_FILE_NAME_MISMATCH): the
+  `name` inside the theme file is now the file name referenced by `report.json`, `.json` included. The
+  file name carries a hash of the content, so Desktop does not keep a cached older theme.
+- Slicer header text size written as `textSize` in the built-in themes (`fontSize` is not a property
+  of the slicer header).
 - The spec validation accepted no column created inside a DAX expression: `[@p]` after
   `ADDCOLUMNS(..., "@p", ...)` (also `SELECTCOLUMNS`, `SUMMARIZE`) is now known.
 - `overwrite` no longer deletes the source data when the project is regenerated from its own

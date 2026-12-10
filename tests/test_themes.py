@@ -56,7 +56,10 @@ def test_spec_report_gets_its_theme_and_dark_titles(example_data):
     project = build_project_from_spec(example_data, parse_spec(_with(theme={"preset": "dark"})))
     files = render_project(project)
     themes = [k for k in files if k.endswith(".json") and "RegisteredResources" in k]
-    assert len(themes) == 1 and json.loads(files[themes[0]])["name"] == "Ventes dark"
+    assert len(themes) == 1
+    # The name inside the theme is its file name, .json included, as report.json references it.
+    name = json.loads(files[themes[0]])["name"]
+    assert name.startswith("Ventes_dark-") and themes[0].endswith(f"RegisteredResources/{name}")
     (title, *_) = _visual_files(files, "textbox")
     run = title["objects"]["general"][0]["properties"]["paragraphs"][0]["textRuns"][0]
     assert run["textStyle"]["color"] == PRESETS["dark"].text

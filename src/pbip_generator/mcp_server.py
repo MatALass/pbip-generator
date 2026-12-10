@@ -22,7 +22,7 @@ from .errors import AccessError, PbipGeneratorError
 from .inference import infer_project
 from .labels import labels
 from .model import Project, TableRole
-from .spec import TEMPLATE_SLOTS, SpecError, build_project_from_spec, parse_spec, spec_json_schema
+from .spec import TEMPLATE_SLOTS, ReportSpec, SpecError, build_project_from_spec, parse_spec, spec_json_schema
 
 # Tool parameter types, at module level: the MCP SDK resolves annotations against this module.
 DataDir = Annotated[str, Field(description="Absolute path of the folder holding the CSV/Excel files")]
@@ -44,6 +44,8 @@ Build Power BI reports (PBIP projects) from a folder of CSV/Excel files.
    - set 'language' to the reader's language (fr or en): it names the calendar and the automatic
      measures, so profile the data again after changing it;
    - pick a theme for the audience (theme.preset light or dark, optional accent color);
+     theme.data_colors sets every series color in order, theme.file applies a Power BI theme JSON
+     (relative to the data folder, inside the allowed folders);
    - color the measure a reader must notice with 'highlights' (thresholds -> good/neutral/bad...),
      turn 'totals' off on tables whose columns are ratios, and use 'single_select' for a slicer
      the page needs exactly one value of (one team, one client);
@@ -90,6 +92,17 @@ def _data_dir(path: str) -> Path:
     if not folder.is_dir():
         raise FileNotFoundError(f"Data folder not found: {folder}")
     return folder
+
+
+def _parse(spec: dict[str, Any], data_dir: Path) -> ReportSpec:
+    """The spec, with ``theme.file`` read relative to the data folder and kept inside the allowed roots."""
+    report = parse_spec(spec)
+    if report.theme.file:
+        path = Path(report.theme.file).expanduser()
+        if not path.is_absolute():
+            path = data_dir / path
+        report.theme.file = str(_allowed(str(path), "theme file"))
+    return report
 
 
 def profile(project: Project) -> dict[str, Any]:
@@ -161,7 +174,8 @@ def get_spec_schema() -> dict[str, Any]:
 
 def validate_spec(data_dir: str, spec: dict[str, Any]) -> dict[str, Any]:
     try:
-        project = build_project_from_spec(_data_dir(data_dir), parse_spec(spec))
+        folder = _data_dir(data_dir)
+        project = build_project_from_spec(folder, _parse(spec, folder))
     except SpecError as exc:
         return {"valid": False, "issues": exc.issues}
     layout = [str(i) for i in check_pages(project.pages)]
@@ -182,7 +196,7 @@ def generate_report(
     overwrite: bool = False,
 ) -> dict[str, Any]:
     folder = _data_dir(data_dir)
-    report = parse_spec(spec)
+    report = _parse(spec, folder)
     output = _allowed(output_dir, "output folder")
     name = name or report.name or folder.resolve().name
     if copy_data and data_folder is None:

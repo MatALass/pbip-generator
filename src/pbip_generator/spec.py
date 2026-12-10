@@ -36,16 +36,16 @@ error messages that list what is available (see ``validate.py``).
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
 
 from .config import ConfigError, ProjectConfig
 from .errors import PbipGeneratorError
 from .labels import labels
 from .model import FieldRef, Measure, Project
-from .themes import build_theme, palette_for
+from .themes import build_theme, load_theme_file, merge_theme, palette_for, palette_from_theme
 
 VisualType = Literal[
     "card",
@@ -115,10 +115,23 @@ class FilterSpec(_Strict):
     value: float
 
 
+HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+
+
 class ThemeSpec(_Strict):
     preset: Literal["light", "dark"] = "light"
-    accent: str | None = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$", description="Main color: KPI values, first series")
-    secondary: str | None = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    accent: HexColor | None = Field(None, description="Main color: KPI values, first series")
+    secondary: HexColor | None = None
+    data_colors: list[HexColor] = Field(
+        default=[],
+        max_length=12,
+        description="Series colors in order, replacing the preset's (e.g. one color per category of a legend)",
+    )
+    file: str | None = Field(
+        None,
+        description="Power BI theme JSON (View > Themes > Customize > export), applied on top of the built-in "
+        "theme: objects merged key by key, other values replaced. Path relative to the spec file",
+    )
 
 
 class VisualSpec(_Strict):
@@ -178,6 +191,9 @@ class ReportSpec(_Strict):
     theme: ThemeSpec = Field(default_factory=ThemeSpec, description="Report look: light or dark, main colors")
     pages: list[PageSpec] = Field(min_length=1)
 
+    # Folder of the spec file: relative paths of the spec (theme.file) are read from there.
+    _base_dir: Path | None = PrivateAttr(default=None)
+
     # ------------------------------------------------------------------ #
     def to_config(self) -> ProjectConfig:
         """The model part of the spec, as the YAML config the inference already understands."""
@@ -233,7 +249,9 @@ def load_spec(path: Path) -> ReportSpec:
         raise SpecError([f"invalid YAML/JSON in {path}: {exc}"]) from exc
     if not isinstance(raw, dict):
         raise SpecError(["spec: the root must be a mapping"])
-    return parse_spec(raw)
+    spec = parse_spec(raw)
+    spec._base_dir = Path(path).resolve().parent
+    return spec
 
 
 def spec_json_schema() -> dict[str, Any]:
@@ -256,11 +274,38 @@ def build_project_from_spec(
     issues = validate_spec(spec, project)
     if issues:
         raise SpecError(issues)
-    project.palette = palette_for(spec.theme.preset, spec.theme.accent, spec.theme.secondary)
+    project.palette = palette_for(
+        spec.theme.preset, spec.theme.accent, spec.theme.secondary, spec.theme.data_colors or None
+    )
     project.theme = build_theme(f"{project.name} {spec.theme.preset}", project.palette)
+    if spec.theme.file:
+        _apply_theme_file(project, spec)
     colors = _add_color_measures(project, spec)
     project.pages = [compile_page(project, page, colors) for page in spec.pages]
     return project
+
+
+def theme_file_path(spec: ReportSpec) -> Path | None:
+    """Where ``theme.file`` points to, relative paths read from the spec's folder."""
+    if not spec.theme.file:
+        return None
+    path = Path(spec.theme.file)
+    if not path.is_absolute() and spec._base_dir is not None:
+        path = spec._base_dir / path
+    return path
+
+
+def _apply_theme_file(project: Project, spec: ReportSpec) -> None:
+    path = theme_file_path(spec)
+    assert path is not None and project.theme is not None and project.palette is not None
+    try:
+        custom = load_theme_file(path)
+    except ValueError as exc:
+        raise SpecError([f"theme.file: {exc}"]) from exc
+    # The built-in theme keeps its name (and so its file name); the file only changes the content.
+    custom = {k: v for k, v in custom.items() if k != "name"}
+    project.theme = merge_theme(project.theme, custom)
+    project.palette = palette_from_theme(project.palette, project.theme)
 
 
 def _dax_number(value: float) -> str:

@@ -280,7 +280,25 @@ relationships:
 
 `theme:` takes the same JSON you would import in Desktop (*View > Themes > Browse for themes*).
 It is written to `<Name>.Report/StaticResources/RegisteredResources/` and registered in
-`report.json`, so the report opens already styled.
+`report.json`, so the report opens already styled. The file name carries a short hash of the
+content (`Ventes_dark-1a2b3c4d.json`): Desktop caches themes by name, so an edited theme gets a new
+name and is picked up on the next open.
+
+In a report spec, `theme` starts from a built-in theme and can change its colors or take a theme file:
+
+```yaml
+theme:
+  preset: dark                     # light | dark
+  accent: '#9AA5FF'                # KPI values
+  data_colors: ['#56B4E9', '#F0E442', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#8A8F98']
+  file: themes/football.json       # optional, relative to the spec; merged on top of the built-in theme
+```
+
+`data_colors` (1 to 12 colors) replaces the series colors, in order. `file` is applied key by key on
+top of the built-in theme: objects are merged, other values (lists, colors) replaced, so everything
+the file does not mention keeps the built-in look. Its `foreground` and `background`, if any, are also
+used for the page titles. Through the MCP server, a relative `file` is read from the data folder and
+must stay inside `PBIP_ALLOWED_ROOTS`.
 
 ### Report spec: describe the pages, not their pixels
 

@@ -8,6 +8,7 @@ from typing import Any
 
 from .ids import stable_name, stable_uuid
 from .model import FieldRef, MeasureFilter, Page, Project, Visual
+from .themes import theme_digest
 
 _BASE = "https://developer.microsoft.com/json-schemas/fabric"
 SCHEMAS = {
@@ -96,16 +97,29 @@ def _projection(ref: FieldRef) -> dict:
 THEME_REPORT_VERSION = "5.55"
 
 
+def theme_stem(project: Project) -> str:
+    """``<Name>-<hash of the content>``, the theme's file name without ``.json``.
+
+    The hash changes with the content, so Desktop does not reuse a cached older version.
+    """
+    theme = project.theme or {}
+    raw = str(theme.get("name") or project.name)
+    base = re.sub(r"[^A-Za-z0-9_-]+", "_", raw).strip("_") or "Theme"
+    return f"{base}-{theme_digest(theme)}"
+
+
 def theme_file_name(project: Project) -> str:
-    raw = str((project.theme or {}).get("name") or project.name)
-    return re.sub(r"[^A-Za-z0-9_-]+", "_", raw).strip("_") + ".json"
+    return theme_stem(project) + ".json"
 
 
 def render_static_resources(project: Project) -> dict[str, str]:
     """Files of ``<Name>.Report/StaticResources`` (the custom theme, if any)."""
     if not project.theme:
         return {}
-    return {f"RegisteredResources/{theme_file_name(project)}": dumps(project.theme)}
+    # The ``name`` inside the theme must be the file name referenced by report.json, ``.json``
+    # included (powerbi-report-author: PBIR_THEME_FILE_NAME_MISMATCH).
+    theme = {**project.theme, "name": theme_file_name(project)}
+    return {f"RegisteredResources/{theme_file_name(project)}": dumps(theme)}
 
 
 def _textbox(project: Project, v: Visual) -> dict[str, Any]:
