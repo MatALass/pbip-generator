@@ -179,7 +179,15 @@ def _shape(v: Visual) -> dict[str, Any]:
                 }
             ],
         },
-        "visualContainerObjects": {"title": off, "background": off, "border": off, "dropShadow": off},
+        # No padding either: the theme gives every visual one, which shrinks the band away from the
+        # page edges and swallows a 5 px line entirely.
+        "visualContainerObjects": {
+            "title": off,
+            "background": off,
+            "border": off,
+            "dropShadow": off,
+            "padding": [{"properties": {k: _literal(0) for k in ("top", "bottom", "left", "right")}}],
+        },
     }
 
 

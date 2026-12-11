@@ -155,6 +155,11 @@ def test_shapes_have_no_visible_outline(example_data):
         assert outline["weight"]["expr"]["Literal"]["Value"] == "0D"
         assert outline["transparency"]["expr"]["Literal"]["Value"] == "100D"
         assert outline["lineColor"] == fill
+        # The theme's padding would shrink the band and hide the 5 px accent line.
+        padding = shape["visual"]["visualContainerObjects"]["padding"][0]["properties"]
+        assert {k: p["expr"]["Literal"]["Value"] for k, p in padding.items()} == dict.fromkeys(
+            ("top", "bottom", "left", "right"), "0D"
+        )
 
 
 def test_long_subtitle_is_caught_by_the_layout_checks(example_data):
