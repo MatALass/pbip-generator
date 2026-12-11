@@ -124,6 +124,21 @@ PRESETS = {
 }
 
 
+def contrast_ratio(a: str, b: str) -> float:
+    """WCAG contrast ratio between two '#RRGGBB' colors (1 to 21)."""
+
+    def luminance(color: str) -> float:
+        def channel(c: int) -> float:
+            v = c / 255
+            return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+        r, g, b = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
 def palette_for(
     preset: str,
     accent: str | None = None,

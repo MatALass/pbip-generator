@@ -160,6 +160,7 @@ def _visual(
         filters=[MeasureFilter(_ref(project, f.field), f.operator, f.value) for f in spec.filters],
         colors_field=colors_field if fixed else None,
         colors={value: color.upper() for value, color in fixed.items()},
+        text_color=palette.text if palette else None,
     )
 
 

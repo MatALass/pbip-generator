@@ -165,9 +165,29 @@ def _shape(v: Visual) -> dict[str, Any]:
                     "selector": {"id": "default"},
                 }
             ],
-            "outline": [{"properties": {"show": _literal(False)}, "selector": {"id": "default"}}],
+            # Desktop still draws a default outline when it is only switched off: make it invisible
+            # too (no weight, the fill color, fully transparent).
+            "outline": [
+                {
+                    "properties": {
+                        "show": _literal(False),
+                        "lineColor": _solid_color(v.fill or "#FFFFFF"),
+                        "weight": _literal(0),
+                        "transparency": _literal(100),
+                    },
+                    "selector": {"id": "default"},
+                }
+            ],
         },
-        "visualContainerObjects": {"title": off, "background": off, "border": off, "dropShadow": off},
+        # No padding either: the theme gives every visual one, which shrinks the band away from the
+        # page edges and swallows a 5 px line entirely.
+        "visualContainerObjects": {
+            "title": off,
+            "background": off,
+            "border": off,
+            "dropShadow": off,
+            "padding": [{"properties": {k: _literal(0) for k in ("top", "bottom", "left", "right")}}],
+        },
     }
 
 
